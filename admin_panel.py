@@ -184,11 +184,12 @@ async def callback_painel(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Erro ao buscar usuários.", show_alert=True)
             return
 
-        # 2. Define a mensagem (Opção 1 que você escolheu)
-        mensagem = (
+            # 2. Define a mensagem
+        texto_manutencao = (
             "🛠️ <b>Aviso de Manutenção</b>\n\n"
-            "Olá! Estamos passando por uma rápida manutenção para melhorar o nosso sistema. "
-            "<b>Desculpe o transtorno</b>, em breve estaremos de volta com tudo funcionando perfeitamente para você!"
+            "Olá! Estamos passando por uma rápida manutenção para melhorar o nosso sistema.\n\n"
+            "⚠️ <b>ATENÇÃO:</b>\n"
+            "Após a manutenção, acesse os <b>três pontinhos</b> e clique em <b>Limpar Histórico</b> (em inglês: <i>Clear History</i>), e em seguida clique em <b>/start</b> (Iniciar)."
         )
 
         # 3. Envia para todos com um pequeno intervalo (para não ser bloqueado)
@@ -197,7 +198,8 @@ async def callback_painel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         for uid in usuarios_unicos:
             try:
-                await context.bot.send_message(chat_id=uid, text=mensagem, parse_mode="HTML")
+                # 👇 TROQUE 'mensagem' POR 'texto_manutencao' AQUI
+                await context.bot.send_message(chat_id=uid, text=texto_manutencao, parse_mode="HTML")
                 sucesso += 1
                 await asyncio.sleep(0.05)  # Pausa de 50ms entre envios
             except Exception:
