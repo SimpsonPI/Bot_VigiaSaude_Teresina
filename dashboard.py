@@ -22,15 +22,17 @@ hide_st_style = """
             """
 st.markdown(hide_st_style, unsafe_allow_html=True)
 
-# 🔐 CONEXÃO COM O SUPABASE (Preparado para Nuvem e Local)
-# Tenta puxar do st.secrets (nuvem). Se não achar, usa as strings locais.
+# 🔐 CONEXÃO COM O SUPABASE (Com debug para achar o erro)
 try:
     SUPABASE_URL = st.secrets["SUPABASE_URL"]
     SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
-except Exception:
-    # Substitua pelos seus dados para rodar localmente antes de subir pro GitHub
+    st.sidebar.success("✅ Segredos carregados com sucesso!")
+except Exception as e:
+    st.sidebar.error(f"❌ Erro ao ler os segredos: {e}")
     SUPABASE_URL = "SUA_URL_AQUI"
     SUPABASE_KEY = "SUA_CHAVE_ANON_AQUI"
+
+st.sidebar.info(f"URL em uso: {SUPABASE_URL}")
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
