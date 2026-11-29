@@ -27,10 +27,9 @@ try:
     SUPABASE_URL = st.secrets["SUPABASE_URL"]
     SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
     st.sidebar.success("✅ Segredos carregados com sucesso!")
-except Exception as e:
-    st.sidebar.error(f"❌ Erro ao ler os segredos: {e}")
-    SUPABASE_URL = "SUA_URL_AQUI"
-    SUPABASE_KEY = "SUA_CHAVE_ANON_AQUI"
+except Exception:
+    SUPABASE_URL = "https://pvgxqxieblyutzrpjawg.supabase.co"
+    SUPABASE_KEY = "sb_publishable_2AHf5YqmymONApTrjVhGJw_4V4ak5o3"
 
 st.sidebar.info(f"URL em uso: {SUPABASE_URL}")
 
