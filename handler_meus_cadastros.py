@@ -132,8 +132,7 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
             await query.edit_message_text(f"⏳ <b>Consultando a regulação {numero_reg}...</b>", parse_mode="HTML")
 
             # 5. Consulta real no site
-            sus_paciente = dados_db.get("numero_sus") or dados_db.get("sus") or ""
-            resultado_fms = await consultar_status_fms(numero_reg, sus_paciente)
+            resultado_fms = await consultar_status_fms(numero_reg)
             print("===== RESULTADO BRUTO DO SCRAPER =====")
             print(resultado_fms)
             print("======================================")
