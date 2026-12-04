@@ -15,7 +15,6 @@ from config import is_admin
 # ==============================================================================
 async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
-    NOME_TABELA = "VigiaSaude_Teresina"
 
     try:
         res = supabase.table("VigiaSaude_Teresina").select("*").eq("chat_id", str(user_id)).execute()
@@ -28,23 +27,24 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
         await update.message.reply_text("📭 Você ainda não tem regulações cadastradas.")
         return
 
-        # 🛑 CRIA A VARIÁVEL MSG COM A LEGENDA
     msg = (
         "<b>📋 Suas Regulações Cadastradas:</b>\n\n"
         "<b>Legenda de Status:</b>\n"
         "🟢 Agendado | 🟡 Em Fila | 🔵 Vencido | 🔴 Cancelado | ⚪ Pendente\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     )
+
     botoes = []
 
     for i, r in enumerate(registros, 1):
-        # ... (o resto do código continua aqui embaixo)
-        numero_reg = str(r.get("numero_reg", "S/N"))
-        nome = r.get("nome_paciente") or "Não informado"
-        especialidade = r.get("cbo") or "Não informada"
-        procedimento = r.get("procedimento") or "Não informado"
+        # Força TUDO a ser texto para não dar erro de concatenação
+        numero_reg = str(r.get("numero_reg") or "S/N")
+        nome = str(r.get("nome_paciente") or "Não informado")
+        especialidade = str(r.get("cbo") or "Não informada")
+        procedimento = str(r.get("procedimento") or "Não informado")
         status = str(r.get("status_anterior") or "").lower()
 
+        # Define a cor com base no status
         cor = (
             "🟢"
             if "agend" in status
@@ -57,6 +57,7 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
             else "⚪"
         )
 
+        # Monta a mensagem
         msg += (
             f"<b>{i}. ID: {cor} <code>{numero_reg}</code></b>\n"
             f"👤 Paciente: {html.escape(nome)}\n"
@@ -64,13 +65,16 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
             f"📋 Procedimento: {html.escape(procedimento)}\n\n"
         )
 
-        nome_str = str(nome or "")
-        nome_curto = nome_str[:12] + "..." if len(nome_str) > 12 else nome_str
+        # Cria o botão com nome curto
+        nome_curto = nome[:12] + "..." if len(nome) > 12 else nome
         botoes.append(
             [InlineKeyboardButton(f"🔍 Verificar {nome_curto} ({numero_reg})", callback_data=f"ver_reg_{numero_reg}")]
         )
 
-    await update.message.reply_text(msg, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(botoes))
+    # Adiciona um botão extra no final, se quiser
+    botoes.append([InlineKeyboardButton("🔄 Atualizar Lista", callback_data="cmd_meus_cadastros")])
+
+    await update.message.reply_text(text=msg, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(botoes))
 
 
 # ==============================================================================
