@@ -68,7 +68,11 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
         # Cria o botão com nome curto
         nome_curto = nome[:12] + "..." if len(nome) > 12 else nome
         botoes.append(
-            [InlineKeyboardButton(f"🔍 Verificar {nome_curto} ({numero_reg})", callback_data=f"ver_reg_{numero_reg}")]
+            [
+                InlineKeyboardButton(
+                    f"🔍 Verificar {nome_curto} ({numero_reg})", callback_data=f"ver_reg_{str(numero_reg)}"
+                )
+            ]
         )
 
     # Adiciona um botão extra no final, se quiser
