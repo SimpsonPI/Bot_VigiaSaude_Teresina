@@ -183,6 +183,11 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
 
             # ... (resto do código que monta o texto_final e envia a mensagem) ...
 
+            # Calcula o SUS mascarado ANTES de montar o texto
+            sus_paciente = dados_db.get("sus_paciente")  # ou de onde você puxa o SUS
+            sus_str = str(sus_paciente) if sus_paciente is not None else ""
+            sus_mascarado = f"{sus_str[:3]}****{sus_str[-3:]}" if len(sus_str) > 6 else sus_str
+
             # 6. Monta o layout do print manualmente (evita o erro do dict)
             if isinstance(resultado_fms, dict) and resultado_fms.get("erro"):
                 texto_final = f"❌ <b>Erro na consulta:</b> {resultado_fms.get('erro')}"
@@ -191,11 +196,6 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
                 situacao = resultado_fms.get("situacao") or "Não encontrada"
                 posicao = resultado_fms.get("posicao_fila") or "Não informada"
                 previsao = resultado_fms.get("previsao_atendimento") or "Não informada"
-
-                # Formata o SUS mascarado
-                sus_valor = r.get("sus_paciente")  # ou o nome exato do campo que você usa
-                sus_str = str(sus_valor) if sus_valor is not None else ""
-                sus_mascarado = f"{sus_str[:3]}****{sus_str[-3:]}" if len(sus_str) > 6 else sus_str
 
                 texto_final = (
                     f"📋 <b>STATUS DA REGULAÇÃO</b>\n\n"
