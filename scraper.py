@@ -328,21 +328,7 @@ def montar_mensagem_regulacao(
     ]
 
     if isinstance(resultado, dict):
-        situacao = resultado.get("situacao") or "Informada no portal"
-
-        # 📄 Normaliza textos do FMS para algo mais claro ao usuário
-        _sit_lower = str(situacao).strip().lower()
-        if "informada" in _sit_lower:
-            situacao = "Em fila"
-        elif "agendada" in _sit_lower:
-            situacao = "Agendada"
-        elif "vencida" in _sit_lower:
-            situacao = "Vencida"
-        elif "cancelada" in _sit_lower:
-            situacao = "Cancelada"
-        elif "reativar" in _sit_lower or "reativada" in _sit_lower:
-            situacao = "Reativar"
-
+        # 1. Extrai os dados PRIMEIRO
         data_consulta = resultado.get("data_consulta")
         autorizacao = resultado.get("autorizacao")
         estabelecimento = resultado.get("estabelecimento")
@@ -351,6 +337,23 @@ def montar_mensagem_regulacao(
         alerta = resultado.get("alerta_fms")
         posicao = resultado.get("posicao_fila") or "Não informada"
         previsao = resultado.get("previsao_atendimento") or "Não informada"
+
+        # 2. Agora sim, faz a lógica do status
+        situacao = resultado.get("situacao") or "Informada no portal"
+        _sit_lower = str(situacao).strip().lower()
+
+        if posicao != "Não informada" and posicao is not None:
+            situacao = "Em fila"
+        elif "informada" in _sit_lower:
+            situacao = "Em fila"
+        elif "agendada" in _sit_lower:
+            situacao = "Agendada"
+        elif "vencida" in _sit_lower or "expirada" in _sit_lower:
+            situacao = "Vencida"
+        elif "cancelada" in _sit_lower:
+            situacao = "Cancelada"
+        elif "reativar" in _sit_lower or "reativada" in _sit_lower:
+            situacao = "Reativar"
 
         linhas.append(f"📌 *Situação:* *{escape_markdown(str(situacao), version=1)}*")
 
