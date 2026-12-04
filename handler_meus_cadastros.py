@@ -39,7 +39,7 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
 
     for i, r in enumerate(registros, 1):
         # ... (o resto do código continua aqui embaixo)
-        numero_reg = r.get("numero_reg", "S/N")
+        numero_reg = str(r.get("numero_reg", "S/N"))
         nome = r.get("nome_paciente") or "Não informado"
         especialidade = r.get("cbo") or "Não informada"
         procedimento = r.get("procedimento") or "Não informado"
@@ -79,7 +79,7 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
 async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    print(f"🔴 DEBUG: CLIQUE RECEBIDO! Verificando regulação...")  # <-- ADICIONE ESTA LINHA
+    print("🔴 DEBUG: CLIQUE RECEBIDO! Verificando regulação...")  # <-- ADICIONE ESTA LINHA
 
     user_id = update.effective_user.id
     data = query.data
