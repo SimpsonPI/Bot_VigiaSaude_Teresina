@@ -6,7 +6,7 @@ on:
     - cron: '0 */5 * * *' # Liga a cada 5 horas
 
 concurrency:
-  group: vigiasaude-premium-bot
+  group: vigiasaude-teresina-bot
   cancel-in-progress: true
 
 jobs:
