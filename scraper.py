@@ -79,7 +79,7 @@ def _limpar_texto_alerta(alerta_bruto: str) -> str:
 
 
 def _extrair_dados_html(soup: BeautifulSoup) -> dict:
-    """Extrai e mapeia todos os campos da FMS com busca ampla e regex."""
+    """Extrai e mapeia todos os campos da FMS com limpeza rigorosa de texto duplicado."""
     card = soup.find("div", class_="card-body") or soup
 
     # 1. Captura de Alertas, Avisos e Observações
@@ -113,7 +113,7 @@ def _extrair_dados_html(soup: BeautifulSoup) -> dict:
     alerta_concatenado = " ".join(todos_avisos) if todos_avisos else ""
     alerta_texto = _limpar_texto_alerta(alerta_concatenado) or None
 
-    # 2. Inicialização do Dicionário
+    # 2. Varredura de Títulos (Nova abordagem: busca pelo texto do título e pega o texto ao lado)
     campos_brutos = {}
     dados_mapeados = {
         "data_consulta": None,
@@ -126,48 +126,47 @@ def _extrair_dados_html(soup: BeautifulSoup) -> dict:
         "previsao_atendimento": None,
     }
 
-    # 3. Extração Direta por Regex (A SOLUÇÃO PARA A POSIÇÃO)
-    texto_card = card.get_text(" ", strip=True)
+    # Procura por qualquer tag de título ou parágrafo que contenha os rótulos que queremos
+    for elem in soup.find_all(["h4", "h5", "p", "span", "strong", "b"]):
+        rotulo = elem.get_text(strip=True).lower()
 
-    # Posição (Aceita dois pontos opcional e captura o número)
-    pos_match = re.search(r"Posição da Fila\s*:?\s*([\d\.]+)", texto_card, re.IGNORECASE)
-    if pos_match:
-        dados_mapeados["posicao_fila"] = pos_match.group(1).strip()
+        # Ignora textos muito longos (que não são rótulos)
+        if len(rotulo) > 50:
+            continue
 
-    # Previsão (Aceita dois pontos opcional)
-    prev_match = re.search(r"Previsão de atendimento\s*:?\s*(.*?)(?=ID de|$)", texto_card, re.IGNORECASE)
-    if prev_match:
-        dados_mapeados["previsao_atendimento"] = prev_match.group(1).strip()
+        # Tenta pegar o valor no próximo elemento irmão, ou no pai, ou no próximo elemento da página
+        valor_elem = elem.find_next_sibling(["p", "div", "span", "h4", "h5"]) or elem.find_next(["p", "div", "span"])
 
-    # Situação (Evita capturar "ID" quando o portal deixa o campo vazio)
-    sit_match = re.search(r"Situação\s*:?\s*([A-Za-zÀ-ÿ]+)", texto_card, re.IGNORECASE)
-    if sit_match:
-        val_sit = sit_match.group(1).strip().upper()
-        if val_sit not in ["ID", "DE", "REGULAÇÃO", "FILA", "DA"]:
-            dados_mapeados["situacao"] = sit_match.group(1).strip()
+        if not valor_elem:
+            continue
 
-    # Data (Aceita dois pontos opcional)
-    data_match = re.search(r"(\d{2}/\d{2}/\d{4}\s*-\s*\d{2}:\d{2})", texto_card)
-    if data_match:
-        dados_mapeados["data_consulta"] = data_match.group(1).strip()
+        valor = re.sub(r"\s+", " ", valor_elem.get_text(" ", strip=True)).strip()
 
-    aut_match = re.search(r"Autorização do agendamento\s*([\d\.]+)", texto_card, re.IGNORECASE)
-    if aut_match:
-        dados_mapeados["autorizacao"] = aut_match.group(1).strip()
+        # Se o valor for vazio ou for o próprio título, tenta o próximo
+        if not valor or valor.lower() == rotulo:
+            continue
 
-    est_match = re.search(r"Estabelecimento executante da consulta\s*(.*?)(?=Endereço|$)", texto_card, re.IGNORECASE)
-    if est_match:
-        dados_mapeados["estabelecimento"] = est_match.group(1).strip()
+        # Mapeia os campos
+        if "situação" in rotulo:
+            dados_mapeados["situacao"] = valor
+        elif "posição" in rotulo and "fila" in rotulo:
+            dados_mapeados["posicao_fila"] = valor
+        elif "previsão" in rotulo and "atendimento" in rotulo:
+            dados_mapeados["previsao_atendimento"] = valor
+        elif "data e hora" in rotulo:
+            dados_mapeados["data_consulta"] = valor
+        elif "autorização" in rotulo:
+            dados_mapeados["autorizacao"] = valor
+        elif "endereço" in rotulo:
+            dados_mapeados["endereco"] = valor
+        elif "estabelecimento" in rotulo:
+            dados_mapeados["estabelecimento"] = valor
+        elif "telefone" in rotulo:
+            dados_mapeados["telefone"] = valor
 
-    end_match = re.search(r"Endereço do estabelecimento\s*(.*?)(?=Telefone|$)", texto_card, re.IGNORECASE)
-    if end_match:
-        dados_mapeados["endereco"] = end_match.group(1).strip()
+        campos_brutos[elem.get_text(strip=True)] = valor
 
-    tel_match = re.search(r"Telefones para contato\s*([\d\s\-\(\)]+)", texto_card, re.IGNORECASE)
-    if tel_match:
-        dados_mapeados["telefone"] = tel_match.group(1).strip()
-
-    # 4. Determinação da Situação e Fallbacks
+        # 3. Determinação da Situação (Ajustado para ler TUDO)
     situacao = dados_mapeados["situacao"] or campos_brutos.get("Situação") or _extrair_valor_campo_fms(soup, "Situação")
 
     if not situacao:
@@ -177,12 +176,33 @@ def _extrair_dados_html(soup: BeautifulSoup) -> dict:
             situacao = "Informada no portal"
 
     dados_mapeados["situacao"] = situacao
-    dados_mapeados["posicao_fila"] = dados_mapeados["posicao_fila"] or "Não informada"
-    dados_mapeados["previsao_atendimento"] = dados_mapeados["previsao_atendimento"] or "Não informada"
 
+    # 🛑 AQUI: Tenta ler Posição e Previsão mesmo que o agendamento exista
+    posicao = (
+        dados_mapeados["posicao_fila"]
+        or campos_brutos.get("Posição da Fila")
+        or campos_brutos.get("Posição")
+        or _extrair_valor_campo_fms(soup, "Posição da Fila")
+        or "Não informada"
+    )
+
+    previsao = (
+        dados_mapeados["previsao_atendimento"]
+        or campos_brutos.get("Previsão de atendimento")
+        or campos_brutos.get("Previsão")
+        or _extrair_valor_campo_fms(soup, "Previsão de atendimento")
+        or "Não informada"
+    )
+
+    dados_mapeados["posicao_fila"] = posicao
+    dados_mapeados["previsao_atendimento"] = previsao
+
+    # 🛑 ESTE BLOCO ESTAVA FALTANDO:
     # 🛑 FORÇANDO O STATUS CORRETO NO RETORNO
     status_final = situacao
-    if dados_mapeados["posicao_fila"] != "Não informada" and str(dados_mapeados["posicao_fila"]).strip().isdigit():
+
+    # Só força "Em fila" se a posição for um número real (ex: 20, 3423)
+    if posicao and str(posicao).strip().isdigit():
         status_final = "Em fila"
 
     return {
@@ -227,12 +247,14 @@ async def consultar_status_fms(numero_reg: str, max_tentativas: int = 2) -> dict
         f"https://agendamentos.sus.fms.pmt.pi.gov.br/detail_scheduling/index?utf8=%E2%9C%93&number_id={numero_reg}"
     )
     headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        ),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Sec-Fetch-Dest": "document",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-User": "?1",
+        "Upgrade-Insecure-Requests": "1",
     }
 
     try:
@@ -328,20 +350,12 @@ def montar_mensagem_regulacao(
     ]
 
     if isinstance(resultado, dict):
-        # 1. Extrai os dados PRIMEIRO
-        data_consulta = resultado.get("data_consulta")
-        autorizacao = resultado.get("autorizacao")
-        estabelecimento = resultado.get("estabelecimento")
-        endereco = resultado.get("endereco")
-        telefone = resultado.get("telefone")
-        alerta = resultado.get("alerta_fms")
-        posicao = resultado.get("posicao_fila") or "Não informada"
-        previsao = resultado.get("previsao_atendimento") or "Não informada"
-
-        # 2. Agora sim, faz a lógica do status
         situacao = resultado.get("situacao") or "Informada no portal"
+
+        # 🔄 Normaliza textos do FMS para algo mais claro ao usuário
         _sit_lower = str(situacao).strip().lower()
 
+        # 🛑 FORÇA "EM FILA" SE HOUVER POSIÇÃO
         if posicao != "Não informada" and posicao is not None:
             situacao = "Em fila"
         elif "informada" in _sit_lower:
@@ -354,6 +368,15 @@ def montar_mensagem_regulacao(
             situacao = "Cancelada"
         elif "reativar" in _sit_lower or "reativada" in _sit_lower:
             situacao = "Reativar"
+
+        data_consulta = resultado.get("data_consulta")
+        autorizacao = resultado.get("autorizacao")
+        estabelecimento = resultado.get("estabelecimento")
+        endereco = resultado.get("endereco")
+        telefone = resultado.get("telefone")
+        alerta = resultado.get("alerta_fms")
+        posicao = resultado.get("posicao_fila") or "Não informada"
+        previsao = resultado.get("previsao_atendimento") or "Não informada"
 
         linhas.append(f"📌 *Situação:* *{escape_markdown(str(situacao), version=1)}*")
 
