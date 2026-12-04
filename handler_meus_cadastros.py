@@ -189,8 +189,9 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
                 previsao = resultado_fms.get("previsao_atendimento") or "Não informada"
 
                 # Formata o SUS mascarado
-                sus_str = str(sus_paciente or "")
-                sus_mascarado = sus_str[:3] + "****" + sus_str[-3:] if len(sus_str) > 6 else sus_str
+                sus_valor = r.get("sus_paciente")  # ou o nome exato do campo que você usa
+                sus_str = str(sus_valor) if sus_valor is not None else ""
+                sus_mascarado = f"{sus_str[:3]}****{sus_str[-3:]}" if len(sus_str) > 6 else sus_str
 
                 texto_final = (
                     f"📋 <b>STATUS DA REGULAÇÃO</b>\n\n"
