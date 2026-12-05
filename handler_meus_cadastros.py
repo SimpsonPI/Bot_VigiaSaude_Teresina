@@ -8,6 +8,7 @@ import html
 # ⚠️ Mantenha os imports exatamente como estão no seu projeto
 from scraper import consultar_status_fms
 from config import is_admin
+from mascaramento import mascarar_nome, mascarar_cartao_sus
 
 
 # ==============================================================================
@@ -39,7 +40,7 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
     for i, r in enumerate(registros, 1):
         # Força TUDO a ser texto para não dar erro de concatenação
         numero_reg = str(r.get("numero_reg") or "S/N")
-        nome = str(r.get("nome_paciente") or "Não informado")
+        nome = mascarar_nome(r.get("nome_paciente"))
         especialidade = str(r.get("cbo") or "Não informada")
         procedimento = str(r.get("procedimento") or "Não informado")
         status = str(r.get("status_anterior") or "").lower()
@@ -139,16 +140,8 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
             # 4. Avisa que está consultando
             await query.edit_message_text(f"⏳ <b>Consultando a regulação {numero_reg}...</b>", parse_mode="HTML")
 
-            # 5. Consulta real no site
+            # 5. Consulta o portal uma vez, usando os parâmetros corretos do scraper.
             resultado_fms = await consultar_status_fms(numero_reg)
-            print("===== RESULTADO BRUTO DO SCRAPER =====")
-            print(resultado_fms)
-            print("======================================")
-
-            # 🎨 SALVA O STATUS NO BANCO (Agora a coluna existe!)
-            # ... código anterior ...
-            sus_paciente = dados_db.get("numero_sus") or dados_db.get("sus") or ""
-            resultado_fms = await consultar_status_fms(numero_reg, sus_paciente)
 
             # 🛑 VERIFICAÇÃO DE SEGURANÇA: Se o scraper falhar, avisa e para.
             if not resultado_fms or not isinstance(resultado_fms, dict):
@@ -187,10 +180,16 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
 
             # ... (resto do código que monta o texto_final e envia a mensagem) ...
 
-            # Calcula o SUS mascarado ANTES de montar o texto
-            sus_paciente = dados_db.get("sus_paciente")  # ou de onde você puxa o SUS
-            sus_str = str(sus_paciente) if sus_paciente is not None else ""
-            sus_mascarado = f"{sus_str[:3]}****{sus_str[-3:]}" if len(sus_str) > 6 else sus_str
+            # Mascara os dados pessoais exibidos no resultado.
+            sus_paciente = (
+                dados_db.get("numero_sus")
+                or dados_db.get("cartao_sus")
+                or dados_db.get("sus")
+                or dados_db.get("sus_paciente")
+                or ""
+            )
+            sus_mascarado = mascarar_cartao_sus(sus_paciente)
+            nome_mascarado = mascarar_nome(dados_db.get("nome_paciente"))
 
             # 6. Monta o layout do print manualmente (evita o erro do dict)
             if isinstance(resultado_fms, dict) and resultado_fms.get("erro"):
@@ -205,7 +204,7 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
                     f"📋 <b>STATUS DA REGULAÇÃO</b>\n\n"
                     f"<b>ID Regulação:</b> <code>{numero_reg}</code>\n"
                     f"<b>Cartão SUS:</b> <code>{sus_mascarado}</code>\n"
-                    f"<b>Paciente:</b> {html.escape(dados_db.get('nome_paciente') or 'Não informado')}\n"
+                    f"<b>Paciente:</b> {html.escape(nome_mascarado)}\n"
                     f"<b>Especialidade:</b> {html.escape(dados_db.get('cbo') or 'Não informada')}\n"
                     f"<b>Procedimento:</b> {html.escape(dados_db.get('procedimento') or 'Não informado')}\n"
                     f"<b>Status:</b> {situacao}\n"

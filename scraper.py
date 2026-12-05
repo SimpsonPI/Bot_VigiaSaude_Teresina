@@ -7,6 +7,7 @@ import httpx
 from bs4 import BeautifulSoup
 from telegram.helpers import escape_markdown
 from config import URL_BUSCA_FMS, SCRAPER_KEY
+from mascaramento import mascarar_nome
 
 
 logger = logging.getLogger(__name__)
@@ -236,7 +237,7 @@ def formatar_data_br(data_str: str | None) -> str:
 def nome_paciente_exibicao(nome: str | None) -> str:
     if not nome or not nome.strip() or nome.strip() == "Aguardando consulta":
         return "Não informado"
-    return nome.strip()
+    return mascarar_nome(nome)
 
 
 async def consultar_status_fms(numero_reg: str, max_tentativas: int = 2) -> dict:
