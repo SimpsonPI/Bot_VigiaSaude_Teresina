@@ -183,7 +183,7 @@ async def post_init(app):
 
         job_queue.run_repeating(
             executar_varredura_automatica,
-            interval=12 * 3600,  # 6 HORAS
+            interval=6 * 3600,  # 6 HORAS
             first=180,  # primeira execução 3 min após o boot
         )
         logger.info("✅ Tarefas agendadas: varredura regulações (6h)")
