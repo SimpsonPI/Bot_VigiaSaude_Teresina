@@ -8,6 +8,7 @@ from telegram.ext import ContextTypes, ConversationHandler
 from rate_limiter import consultar_com_limite
 from database import supabase
 from scraper import consultar_status_fms
+from mascaramento import mascarar_nome as _mascarar_nome_custom, mascarar_cartao_sus as _mascarar_sus_custom
 
 logger = logging.getLogger(__name__)
 
@@ -43,27 +44,6 @@ def emoji_por_status(status: str | None) -> str:
     return "⚪"
 
 
-def _mascarar_nome_custom(nome: str) -> str:
-    """Retorna: Primeiro nome + iniciais. Ex: 'João Silva Santos' -> 'João S. S.'"""
-    if not nome or str(nome).lower() in ["none", "não informado", ""]:
-        return "Não informado"
-    partes = nome.strip().split()
-    if len(partes) <= 1:
-        return partes[0].capitalize()
-
-    primeiro = partes[0].capitalize()
-    iniciais = [f"{p[0].upper()}." for p in partes[1:]]
-    return f"{primeiro} {' '.join(iniciais)}"
-
-
-def _mascarar_sus_custom(sus: str) -> str:
-    """Retorna: 3 primeiros + 3 últimos."""
-    s = str(sus).strip()
-    if len(s) < 6:
-        return s
-    return f"{s[:3]}{'*' * 5}{s[-3:]}"
-
-
 def _montar_msg_html(
     num_reg: str,
     resultado: dict,
@@ -76,7 +56,13 @@ def _montar_msg_html(
     procedimento = "Não informado"
 
     if reg_db and isinstance(reg_db, dict):
-        cartao_sus_raw = reg_db.get("numero_sus") or reg_db.get("cartao_sus") or ""
+        cartao_sus_raw = (
+            reg_db.get("numero_sus")
+            or reg_db.get("cartao_sus")
+            or reg_db.get("sus")
+            or reg_db.get("sus_paciente")
+            or ""
+        )
         nome_paciente_raw = reg_db.get("nome_paciente") or ""
         cbo = reg_db.get("cbo") or cbo
         procedimento = reg_db.get("procedimento") or procedimento
