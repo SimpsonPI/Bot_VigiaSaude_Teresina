@@ -522,6 +522,8 @@ def _deve_notificar(resultado_fms: dict, status_ant: str, posicao_ant: str) -> t
     if (
         posicao_nova
         and posicao_lower not in ("não informada", "n/i", "nao informada", "")
+        and posicao_ant
+        and posicao_ant.lower() not in ("não informada", "n/i", "nao informada")
         and posicao_nova != posicao_ant
     ):
         return True, "posicao_mudou"
@@ -531,12 +533,12 @@ def _deve_notificar(resultado_fms: dict, status_ant: str, posicao_ant: str) -> t
 
 async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
     """Varredura automática: diferencia status (completo) de fila (simples).
-    Só roda se passou pelo menos 6h desde a última execução (proteção contra restart)."""
+    Só roda se passou pelo menos 12h desde a última execução (proteção contra restart)."""
     from teaser_storage import pode_enviar_teaser, registrar_envio_teaser
     from datetime import datetime, timezone
 
     # ═══════════════════════════════════════════════════════════
-    # 🚩 PROTEÇÃO: só roda se passou 6h desde a última varredura
+    # 🚩 PROTEÇÃO: só roda se passou 12h desde a última varredura
     # ═══════════════════════════════════════════════════════════
     try:
         from database import supabase as sb_check
@@ -549,24 +551,14 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
             if diff_seg < 12 * 3600 - 60:  # margem de 60s
                 logger.info(
                     f"⏭️ Varredura ignorada: última rodou há {diff_seg / 60:.0f} min "
-                    f"(<6h). Reinício não vai duplicar notificações."
+                    f"(<12h). Reinício não vai duplicar notificações."
                 )
                 return
     except Exception as e:
         logger.warning(f"Erro ao checar última varredura: {e}")
 
-    # Registra que a varredura vai rodar AGORA
-    try:
-        from database import supabase as sb_save
-
-        sb_save.table("config_sistema").upsert(
-            {
-                "chave": "ultima_varredura_cidadao",
-                "valor": datetime.now(timezone.utc).isoformat(),
-            }
-        ).execute()
-    except Exception as e:
-        logger.warning(f"Erro ao salvar timestamp da varredura: {e}")
+    # O horário da última varredura concluída é salvo somente ao final.
+    # Assim, uma falha não bloqueia a próxima tentativa por doze horas.
 
     # ═══════════════════════════════════════════════════════════
     # VARREDURA (código original)
@@ -599,23 +591,57 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
         mudancas_por_usuario: dict[str, list] = {}
 
         for reg in regulacoes:
-            num_reg = reg.get("numero_reg")
+            num_reg = str(reg.get("numero_reg") or "").strip()
             chat_id = reg.get("chat_id")
-            status_ant = (reg.get("status_anterior_cidadao") or "").strip()
-            posicao_ant = (reg.get("posicao_anterior") or "").strip()
+            status_ant = str(reg.get("status_anterior_cidadao") or "").strip()
+            posicao_ant = str(reg.get("posicao_anterior") or "").strip()
 
-            # 🛑 FILTRO DE SEGURANÇA: Ignora regulações canceladas, vencidas ou concluídas
+            if not num_reg or not chat_id:
+                continue
+
+            # 🛑 FILTRO DE SEGURANÇA: ignora regulações já encerradas.
             texto_verificacao = f"{status_ant} {reg.get('aviso_portal', '')}".lower()
             if any(termo in texto_verificacao for termo in ["cancelad", "vencid", "concluid", "atendid"]):
                 logger.info(f"⏭️ {num_reg} (chat {chat_id}): ignorado na varredura (Cancelada/Vencida).")
                 ignoradas += 1
                 continue
-            # ... (o resto do código segue igual: if not num_reg...)
 
-            if not num_reg or not chat_id:
+            # Consulta cada ID uma vez por varredura, mesmo que esteja associado a mais de um usuário.
+            resultado_fms = cache_fms.get(num_reg)
+            if resultado_fms is None:
+                try:
+                    resultado_fms = await consultar_status_fms(num_reg)
+                except Exception as e:
+                    logger.warning(f"Falha ao consultar FMS para {num_reg}: {e}")
+                    resultado_fms = None
+                cache_fms[num_reg] = resultado_fms
+
+            # Uma falha no portal não deve ser interpretada como uma mudança de status/fila.
+            if not isinstance(resultado_fms, dict) or not resultado_fms.get("sucesso"):
+                logger.warning(f"⏭️ {num_reg} (chat {chat_id}): consulta sem sucesso; manterá o snapshot anterior.")
+                ignoradas += 1
                 continue
 
             verificadas += 1
+            status_novo = str(resultado_fms.get("situacao") or "").strip()
+            posicao_nova = str(resultado_fms.get("posicao_fila") or "").strip()
+
+            # Na primeira leitura, cria a referência sem enviar um alerta falso.
+            if not status_ant:
+                try:
+                    from database import supabase as sb
+
+                    sb.table("VigiaSaude_Teresina").update(
+                        {
+                            "status_anterior_cidadao": status_novo,
+                            "posicao_anterior": posicao_nova,
+                        }
+                    ).eq("numero_reg", num_reg).eq("chat_id", str(chat_id)).execute()
+                except Exception as e:
+                    logger.error(f"Erro ao inicializar snapshot da regulação {num_reg}: {e}")
+                logger.info(f"📌 {num_reg} (chat {chat_id}): snapshot inicial salvo, sem alerta.")
+                ignoradas += 1
+                continue
 
             deve, motivo = _deve_notificar(resultado_fms, status_ant, posicao_ant)
 
@@ -725,6 +751,19 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
             f"✅ Varredura: {verificadas}/{total} verificadas | "
             f"{notif_status} status | {notif_fila} fila | {teasers} teasers | {ignoradas} ignoradas"
         )
+
+        # Só registra a conclusão depois que a varredura inteira terminou.
+        try:
+            from database import supabase as sb_save
+
+            sb_save.table("config_sistema").upsert(
+                {
+                    "chave": "ultima_varredura_cidadao",
+                    "valor": datetime.now(timezone.utc).isoformat(),
+                }
+            ).execute()
+        except Exception as e:
+            logger.warning(f"Erro ao salvar timestamp da varredura concluída: {e}")
 
     except Exception as e:
         logger.error(f"Erro na varredura automática: {e}")

@@ -178,15 +178,15 @@ async def post_init(app):
     # --- CONFIGURAÇÃO DAS TAREFAS AGENDADAS ---
     job_queue = app.job_queue
     if job_queue:
-        # 1. Varredura automática de regulações (6h)
+        # 1. Varredura automática de regulações (12h)
         from handler import executar_varredura_automatica
 
         job_queue.run_repeating(
             executar_varredura_automatica,
-            interval=12 * 3600,  # 6 HORAS
+            interval=12 * 3600,  # 12 HORAS
             first=180,  # primeira execução 3 min após o boot
         )
-        logger.info("✅ Tarefas agendadas: varredura regulações (6h)")
+        logger.info("✅ Tarefas agendadas: varredura regulações (12h)")
 
         # 2. ✅ Alertas de consulta (7, 3 e 1 dia) - Roda a cada 24h
         from handler_tarefas import verificar_alertas_consulta
