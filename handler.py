@@ -551,7 +551,7 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
             if diff_seg < 12 * 3600 - 60:  # margem de 60s
                 logger.info(
                     f"⏭️ Varredura ignorada: última rodou há {diff_seg / 60:.0f} min "
-                    f"(<6h). Reinício não vai duplicar notificações."
+                    f"(<12h). Reinício não vai duplicar notificações."
                 )
                 return
     except Exception as e:
