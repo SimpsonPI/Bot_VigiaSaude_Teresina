@@ -533,12 +533,12 @@ def _deve_notificar(resultado_fms: dict, status_ant: str, posicao_ant: str) -> t
 
 async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
     """Varredura automática: diferencia status (completo) de fila (simples).
-    Só roda se passou pelo menos 6h desde a última execução (proteção contra restart)."""
+    Só roda se passou pelo menos 12h desde a última execução (proteção contra restart)."""
     from teaser_storage import pode_enviar_teaser, registrar_envio_teaser
     from datetime import datetime, timezone
 
     # ═══════════════════════════════════════════════════════════
-    # 🚩 PROTEÇÃO: só roda se passou 6h desde a última varredura
+    # 🚩 PROTEÇÃO: só roda se passou 12h desde a última varredura
     # ═══════════════════════════════════════════════════════════
     try:
         from database import supabase as sb_check
@@ -548,7 +548,7 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
             ultima_str = res_check.data[0]["valor"]
             ultima = isoparse(str(ultima_str).replace("Z", "+00:00"))
             diff_seg = (datetime.now(timezone.utc) - ultima).total_seconds()
-            if diff_seg < 6 * 3600 - 60:  # margem de 60s
+            if diff_seg < 12 * 3600 - 60:  # margem de 60s
                 logger.info(
                     f"⏭️ Varredura ignorada: última rodou há {diff_seg / 60:.0f} min "
                     f"(<6h). Reinício não vai duplicar notificações."
@@ -558,7 +558,7 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
         logger.warning(f"Erro ao checar última varredura: {e}")
 
     # O horário da última varredura concluída é salvo somente ao final.
-    # Assim, uma falha não bloqueia a próxima tentativa por seis horas.
+    # Assim, uma falha não bloqueia a próxima tentativa por doze horas.
 
     # ═══════════════════════════════════════════════════════════
     # VARREDURA (código original)
