@@ -4,6 +4,30 @@ from telegram.ext import ContextTypes
 from database import supabase
 import asyncio
 import html
+import re
+
+
+def mascarar_sus(sus: str) -> str:
+    if not sus or not str(sus).strip():
+        return "Não informado"
+    sus_limpo = re.sub(r"\D", "", str(sus))
+    if len(sus_limpo) > 6:
+        return f"{sus_limpo[:3]}****{sus_limpo[-3:]}"
+    return "****"
+
+
+def mascarar_nome(nome: str) -> str:
+    if not nome or not str(nome).strip():
+        return "Não informado"
+    partes = str(nome).strip().split()
+    if len(partes) <= 2:
+        return " ".join(partes)
+    nome_formatado = [partes[0]]
+    for parte in partes[1:-1]:
+        nome_formatado.append(f"{parte[0]}.")
+    nome_formatado.append(partes[-1])
+    return " ".join(nome_formatado)
+
 
 # ⚠️ Mantenha os imports exatamente como estão no seu projeto
 from scraper import consultar_status_fms
@@ -87,7 +111,6 @@ async def comando_meus_cadastros(update: Update, context: ContextTypes.DEFAULT_T
 async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    print("🔴 DEBUG: CLIQUE RECEBIDO! Verificando regulação...")  # <-- ADICIONE ESTA LINHA
 
     user_id = update.effective_user.id
     data = query.data
@@ -187,10 +210,13 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
 
             # ... (resto do código que monta o texto_final e envia a mensagem) ...
 
-            # Calcula o SUS mascarado ANTES de montar o texto
-            sus_paciente = dados_db.get("sus_paciente")  # ou de onde você puxa o SUS
-            sus_str = str(sus_paciente) if sus_paciente is not None else ""
-            sus_mascarado = f"{sus_str[:3]}****{sus_str[-3:]}" if len(sus_str) > 6 else sus_str
+            # Calcula o SUS mascarado (tenta as colunas mais comuns para não dar erro)
+            sus_paciente = dados_db.get("numero_sus") or dados_db.get("sus") or dados_db.get("sus_paciente")
+            sus_mascarado = mascarar_sus(sus_paciente)
+
+            # Aplica a máscara no nome
+            nome_puro = dados_db.get("nome_paciente")
+            nome_seguro = mascarar_nome(nome_puro)
 
             # 6. Monta o layout do print manualmente (evita o erro do dict)
             if isinstance(resultado_fms, dict) and resultado_fms.get("erro"):
@@ -205,7 +231,7 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
                     f"📋 <b>STATUS DA REGULAÇÃO</b>\n\n"
                     f"<b>ID Regulação:</b> <code>{numero_reg}</code>\n"
                     f"<b>Cartão SUS:</b> <code>{sus_mascarado}</code>\n"
-                    f"<b>Paciente:</b> {html.escape(dados_db.get('nome_paciente') or 'Não informado')}\n"
+                    f"<b>Paciente:</b> {html.escape(nome_seguro)}\n"  # <-- Usa o nome mascarado aqui
                     f"<b>Especialidade:</b> {html.escape(dados_db.get('cbo') or 'Não informada')}\n"
                     f"<b>Procedimento:</b> {html.escape(dados_db.get('procedimento') or 'Não informado')}\n"
                     f"<b>Status:</b> {situacao}\n"
@@ -215,7 +241,13 @@ async def callback_verificar_regulacao(update: Update, context: ContextTypes.DEF
                 )
 
             # 7. Envia
-            await query.edit_message_text(texto_final, parse_mode="HTML")
+            try:
+                await query.edit_message_text(texto_final, parse_mode="HTML")
+            except BadRequest as e:
+                if "Message is not modified" in str(e):
+                    await query.answer("A lista já está atualizada!")
+                else:
+                    raise e
 
         except Exception as e:
             await query.edit_message_text(
