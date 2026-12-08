@@ -893,7 +893,7 @@ conv_cadastro = ConversationHandler(
     entry_points=[
         CommandHandler("cadastrar", iniciar_cadastro_manual),
         CommandHandler("cadastrar_nova", iniciar_cadastro_manual),
-        MessageHandler(filters.Regex(r"^/?cadastrar_nova$"), iniciar_cadastro_manual),  # <-- ADICIONE ESTA LINHA
+        MessageHandler(filters.Regex(r"^/?cadastrar_nova$"), iniciar_cadastro_manual),
         CallbackQueryHandler(iniciar_cadastro_manual, pattern="^cadastrar_nova$"),
     ],
     states={
@@ -903,22 +903,20 @@ conv_cadastro = ConversationHandler(
             CallbackQueryHandler(callback_reuso_dados, pattern="^reuso_(sim|nao)$"),
         ],
         ETAPA_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_nome)],
-        # ETAPA_CELULAR: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_celular)],
         ETAPA_NASCIMENTO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_nascimento)],
         ETAPA_REGULACAO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_regulacao)],
         ETAPA_CBO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_cbo)],
+        # 🛑 AQUI: O bot vai aceitar APENAS o clique dos botões
         ETAPA_PROCEDIMENTO: [CallbackQueryHandler(receber_procedimento, pattern="^tipo_")],
-        # --- ETAPA DE RESUMO (Aceita os botões de resumo E os de corrigir) ---
         ETAPA_RESUMO: [
             CallbackQueryHandler(processar_resumo, pattern="^resumo_"),
-            CallbackQueryHandler(iniciar_correcao, pattern="^corrigir_"),  # <-- ADICIONE ESTA LINHA
+            CallbackQueryHandler(iniciar_correcao, pattern="^corrigir_"),
         ],
-        # -------------------------------------------------------------------
         ETAPA_CORRIGINDO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_correcao)],
         ETAPA_LGPD: [CallbackQueryHandler(finalizar_cadastro, pattern="^(aceitar_lgpd|cancelar_cadastro)$")],
     },
     fallbacks=[CommandHandler("cancelar", cancelar_operacao)],
-    per_message=False,
+    per_message=True,  # <-- 🛑 A MÁGICA ESTÁ AQUI! Mude de False para True
 )
 
 conv_corrigir = ConversationHandler(
