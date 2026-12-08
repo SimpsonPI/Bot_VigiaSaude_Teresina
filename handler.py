@@ -907,7 +907,7 @@ conv_cadastro = ConversationHandler(
         ETAPA_NASCIMENTO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_nascimento)],
         ETAPA_REGULACAO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_regulacao)],
         ETAPA_CBO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_cbo)],
-        ETAPA_PROCEDIMENTO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_procedimento)],
+        ETAPA_PROCEDIMENTO: [CallbackQueryHandler(receber_procedimento, pattern="^tipo_")],
         # --- ETAPA DE RESUMO (Aceita os botões de resumo E os de corrigir) ---
         ETAPA_RESUMO: [
             CallbackQueryHandler(processar_resumo, pattern="^resumo_"),

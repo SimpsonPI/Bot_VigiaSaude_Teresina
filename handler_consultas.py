@@ -449,6 +449,14 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
 
     except Exception as e:
         logger.error(f"Erro em processar_verificar_especifico: {e}")
+
+        # --- ADICIONE ESTAS 2 LINHAS AQUI ---
+        import traceback
+
+        print(f"❌ ERRO NA CONSULTA: {e}", flush=True)
+        traceback.print_exc()
+        # -------------------------------------
+
         try:
             alvo = update.effective_message
             if alvo:

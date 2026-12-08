@@ -45,18 +45,39 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
 
             if isinstance(resultado_fms, dict) and resultado_fms.get("sucesso"):
                 status_novo = resultado_fms.get("situacao") or "Informada no portal"
+                # 🆕 Pega a posição que veio do scraper
+                posicao_nova = resultado_fms.get("posicao")
             else:
                 status_novo = None
+                posicao_nova = None
 
-            if status_novo and str(status_novo).strip().upper() != str(status_antigo).strip().upper():
+            # Pega a posição que está salva no banco
+            posicao_antiga = reg.get("posicao_anterior") or reg.get("posicao")
+
+            # Verifica se o status mudou OU se a posição mudou
+            mudou_status = status_novo and str(status_novo).strip().upper() != str(status_antigo).strip().upper()
+            mudou_posicao = posicao_nova and str(posicao_nova).strip() != str(posicao_antiga).strip()
+
+            if mudou_status or mudou_posicao:
                 try:
+                    # Atualiza o status no banco
                     if asyncio.iscoroutinefunction(atualizar_campo_regulacao):
                         await atualizar_campo_regulacao(num_reg, "status_anterior", status_novo)
+                        # 🆕 Atualiza a posição no banco
+                        if posicao_nova:
+                            await atualizar_campo_regulacao(num_reg, "posicao_anterior", posicao_nova)
                     else:
                         atualizar_campo_regulacao(num_reg, "status_anterior_cidadao", status_novo)
-                    logger.info(f"Status da regulação {num_reg} atualizado no Supabase para: {status_novo}")
+                        if posicao_nova:
+                            atualizar_campo_regulacao(num_reg, "posicao_anterior", posicao_nova)
+
+                    logger.info(
+                        f"Regulação {num_reg} atualizada no Supabase. Status: {status_novo} | Posição: {posicao_nova}"
+                    )
                 except Exception as err_upd:
                     logger.error(f"Erro ao atualizar status no Supabase: {err_upd}")
+
+                # O resto do código (que envia a mensagem para o usuário) continua igual...
 
                 nome_paciente = reg.get("nome_paciente") or "Não informado"
                 cartao_sus = reg.get("numero_sus") or "Não informado"

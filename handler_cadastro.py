@@ -30,15 +30,17 @@ from utils import (
     verificar_se_e_menu_e_executar,
 )
 
+TECLADO_CANCELAR = InlineKeyboardMarkup(
+    [[InlineKeyboardButton("❌ Cancelar Cadastro", callback_data="cancelar_cadastro")]]
+)
+
 
 async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Inicia o cadastro de uma nova regulação institucional."""
     from config import is_admin
 
     user_id = update.effective_user.id
     admin_user = is_admin(user_id)
 
-    # 1. Verifica se o usuário já tem cadastros no histórico vitalício
     try:
         res_hist = (
             supabase.table("VigiaSaude_Teresina_autorizados")
@@ -51,7 +53,6 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
         logger.error(f"Erro ao buscar histórico: {e}")
         cadastros_feitos = 0
 
-    # 2. Conta quantas regulações ativas ele tem agora
     try:
         res_ativos = supabase.table("VigiaSaude_Teresina").select("id", count="exact").eq("chat_id", user_id).execute()
         total_regs = res_ativos.count if hasattr(res_ativos, "count") else len(res_ativos.data or [])
@@ -59,7 +60,6 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
         logger.error(f"Erro ao buscar ativos: {e}")
         total_regs = 0
 
-    # 3. BLOQUEIOS (Só aplica se NÃO for admin)
     if not admin_user:
         if cadastros_feitos >= 3:
             await update.message.reply_text(
@@ -85,25 +85,6 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
             )
             return ConversationHandler.END
 
-    # 4. Inicia o fluxo de perguntas
-    await update.message.reply_text(
-        "Ok! Digite o número do Cartão SUS do paciente (15 dígitos):",
-        parse_mode="HTML",
-    )
-    return ETAPA_SUS
-
-    # =========================================================
-    # AQUI ENTRA O RESTO DO SEU CÓDIGO (O QUE JÁ EXISTIA)
-    # Provavelmente a escolha do Cartão SUS e o envio do teclado
-    # Exemplo:
-    # await update.message.reply_text("Digite o Cartão SUS:", ...)
-    # return ETAPA_SUS
-    # =========================================================
-    # ---------------------------------------------------------
-    # Se chegou até aqui, é Admin OU está dentro do limite.
-    # ---------------------------------------------------------
-
-    # Limpa APENAS os dados de fluxos anteriores, mas não trava o atual
     context.user_data.pop("sus", None)
     context.user_data.pop("nome", None)
     context.user_data.pop("nascimento", None)
@@ -111,7 +92,6 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
     context.user_data.pop("cbo", None)
     context.user_data.pop("procedimento", None)
 
-    context.user_data["_em_fluxo_admin"] = "cadastro"
     context.user_data["_em_fluxo_admin"] = "cadastro"
 
     try:
@@ -183,7 +163,6 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
 
 @safe_callback
 async def callback_escolher_sus(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Processa a escolha do SUS no início do cadastro."""
     query = update.callback_query
     data = query.data
 
@@ -204,7 +183,6 @@ async def callback_escolher_sus(update: Update, context: ContextTypes.DEFAULT_TY
     if data.startswith("usar_sus_"):
         num_sus = data.replace("usar_sus_", "")
         try:
-            # AQUI ESTAVA O ERRO: A linha do 'res' tinha sido apagada sem querer
             res = (
                 supabase.table("VigiaSaude_Teresina")
                 .select("nome_paciente, data_nascimento")
@@ -230,28 +208,18 @@ async def callback_escolher_sus(update: Update, context: ContextTypes.DEFAULT_TY
             "🆔 <b>Agora digite o ID da Regulação (8 dígitos):</b>"
         )
 
-        # Apaga a mensagem dos botões antiga
         try:
             await query.message.delete()
         except Exception:
             pass
 
-        # Busca o caminho absoluto da imagem
         caminho_imagem = os.path.join(os.path.dirname(__file__), "comprovante_sus.jpg")
 
-        # Envia a foto como nova mensagem
         try:
             with open(caminho_imagem, "rb") as foto:
                 await context.bot.send_photo(
                     chat_id=update.effective_chat.id, photo=foto, caption=texto_id, parse_mode="HTML"
                 )
-        except Exception as e:
-            logger.error(f"Erro ao enviar imagem: {e}")
-            await context.bot.send_message(
-                chat_id=update.effective_chat.id,
-                text=texto_id + "\n\n(Imagem ilustrativa indisponível no momento)",
-                parse_mode="HTML",
-            )
         except Exception as e:
             logger.error(f"Erro ao enviar imagem: {e}")
             await context.bot.send_message(
@@ -273,7 +241,6 @@ async def receber_sus(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     chat_id = update.effective_chat.id
     texto_bruto = update.message.text.strip()
 
-    # Normaliza: mantém só dígitos (remove espaços, pontos, traços)
     numero_sus = _re.sub(r"\D", "", texto_bruto)
 
     if not numero_sus:
@@ -328,7 +295,6 @@ async def receber_sus(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
     print("DEBUG: SUS não encontrado. Indo para ETAPA_REGULACAO.")
 
-    # Envia a imagem de exemplo junto com o pedido do ID
     texto_id = (
         "Agora digite o <b>ID da Regulação</b> (8 dígitos):\n\n"
         "📌 <i>Confira no seu comprovante de agendamento, conforme o exemplo abaixo:</i>"
@@ -346,7 +312,6 @@ async def receber_sus(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
 
 async def callback_reuso_dados(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Processa a escolha do usuário: reusar dados ou digitar do zero."""
     query = update.callback_query
     await query.answer()
 
@@ -385,7 +350,6 @@ async def receber_nome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
     nome = nome.replace("<", "").replace(">", "").replace("&", "&amp;")[:80]
     context.user_data["nome"] = nome
 
-    # Agora pede a Data de Nascimento em vez do celular
     await update.message.reply_text(
         "Agora, digite a <b>Data de Nascimento</b> do paciente (ex: DD/MM/AAAA):", parse_mode="HTML"
     )
@@ -418,10 +382,9 @@ async def receber_nascimento(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "Se não souber, digite <code>0</code> para pular."
     )
 
-    # Envia a mensagem pedindo o CBO (sem foto do comprovante, pois a foto era do ID)
     await update.message.reply_text(texto_cbo, parse_mode="HTML")
 
-    return ETAPA_CBO  # <-- AQUI ESTAVA O ERRO! Agora vai para a Especialidade.
+    return ETAPA_CBO
 
 
 async def receber_regulacao(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -453,10 +416,8 @@ async def receber_regulacao(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     except Exception as e:
         logger.error(f"Erro ao verificar duplicata: {e}")
 
-    # Salva o ID
     context.user_data["numero_regulacao"] = num_reg
 
-    # FLUXO LINEAR: SEMPRE pede o nome (a não ser que venha do botão de reuso)
     if context.user_data.get("nome"):
         await update.message.reply_text(
             "Agora, digite a <b>Data de Nascimento</b> do paciente (ex: DD/MM/AAAA):", parse_mode="HTML"
@@ -475,23 +436,17 @@ async def receber_cbo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
     if valor == "0":
         context.user_data["cbo"] = ""
-        await update.message.reply_text(
-            "Agora informe o <b>Procedimento/Exame</b>.\n<i>(ex: CONSULTA, EXAME)</i>",
-            parse_mode="HTML",
-        )
-        return ETAPA_PROCEDIMENTO
+    else:
+        context.user_data["cbo"] = formatar_maiusculo(valor)
 
-    cbo = update.message.text.strip()
-    cbo = cbo.replace("<", "").replace(">", "").replace("&", "&amp;")[:80]
-    cbo = cbo.replace("<", "").replace(">", "").replace("&", "&amp;")[:80]
-    context.user_data["cbo"] = formatar_maiusculo(cbo) if cbo != "0" else ""
+    texto_pergunta = "Qual é o <b>Tipo de Atendimento</b> desta regulação?"
+    teclado = [
+        [InlineKeyboardButton("🩺 Consulta", callback_data="tipo_consulta")],
+        [InlineKeyboardButton("🔬 Exame", callback_data="tipo_exame")],
+    ]
 
-    await update.message.reply_text(
-        f"✅ <b>Especialidade registrada:</b> {formatar_maiusculo(valor)}\n\n"
-        "Agora informe a <b>descrição do Procedimento/Exame / Consulta</b>:\n"
-        "<i>(ex: EXAME, CONSULTA)</i>",
-        parse_mode="HTML",
-    )
+    await update.message.reply_text(texto_pergunta, reply_markup=InlineKeyboardMarkup(teclado), parse_mode="HTML")
+
     return ETAPA_PROCEDIMENTO
 
 
@@ -499,22 +454,26 @@ async def receber_procedimento(update: Update, context: ContextTypes.DEFAULT_TYP
     if await verificar_se_e_menu_e_executar(update, context):
         return ConversationHandler.END
 
-    procedimento = formatar_maiusculo(update.message.text.strip())
+    query = update.callback_query
+    if query:
+        await query.answer()
+        if query.data == "tipo_consulta":
+            procedimento = "CONSULTA"
+        elif query.data == "tipo_exame":
+            procedimento = "EXAME"
+        else:
+            return ETAPA_PROCEDIMENTO
+    else:
+        procedimento = formatar_maiusculo(update.message.text.strip())
+
     context.user_data["procedimento"] = procedimento
 
-    # Em vez de salvar no banco, chama a tela de resumo
     return await mostrar_resumo(update, context)
-
-
-from bot_seguranca import safe_callback
-
-from bot_seguranca import safe_callback
 
 
 @safe_callback
 async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    # O query.answer() é obrigatório para parar de girar o botão no Telegram
     await query.answer()
 
     user_id = update.effective_user.id
@@ -545,12 +504,10 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "procedimento": dados.get("procedimento"),
     }
 
-    # Tenta salvar
     sucesso = await salvar_regulacao(dados_salvar)
 
     if sucesso:
         try:
-            # Atualiza o contador vitalício
             res_atual = (
                 supabase.table("VigiaSaude_Teresina_autorizados")
                 .select("cadastros_realizados")
@@ -569,7 +526,6 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
         except Exception:
             pass
 
-        # ENVIA A MENSAGEM FINAL (Isso destrava o botão de vez)
         await context.bot.send_message(
             chat_id=chat_id,
             text="✅ <b>Regulação cadastrada com sucesso!</b>\n\nVocê receberá alertas quando houver mudanças.",
@@ -580,7 +536,7 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await context.bot.send_message(
             chat_id=chat_id,
             text="❌ <b>Erro interno ao salvar.</b> Tente novamente mais tarde.",
-            parse_mode="HTML",  # <-- Adicionado para sumir com as tags <b>
+            parse_mode="HTML",
             reply_markup=TECLADO_MENU,
         )
 
@@ -590,7 +546,6 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def mostrar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Mostra a tela de resumo antes de salvar no banco."""
     query = update.callback_query
     if query:
         await query.answer()
@@ -604,7 +559,7 @@ async def mostrar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         "📋 <b>RESUMO DO CADASTRO</b>\n\n"
         f"👤 <b>Paciente:</b> {dados.get('nome', 'Não informado')}\n"
         f"🩺 <b>Especialidade:</b> {dados.get('cbo', 'Não informada')}\n"
-        f"📋 <b>Procedimento:</b> {dados.get('procedimento', 'Não informado')}\n"
+        f"📋 <b>Tipo de Atendimento:</b> {dados.get('procedimento', 'Não informado')}\n"
         f"🆔 <b>Regulação:</b> <code>{dados.get('numero_regulacao', 'S/N')}</code>\n"
         f"📅 <b>Nascimento:</b> {dados.get('nascimento', 'Não informada')}\n"
         f"🏦 <b>Cartão SUS:</b> <code>{dados.get('sus', 'Não informado')}</code>\n\n"
@@ -621,7 +576,6 @@ async def mostrar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     await context.bot.send_message(chat_id=chat_id, text=texto, parse_mode="HTML", reply_markup=teclado)
 
-    # Retorna um novo estado para aguardar o clique do usuário
     return ETAPA_RESUMO
 
 
@@ -631,7 +585,6 @@ async def processar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     data = query.data
 
     if data == "resumo_confirmar":
-        # Aqui chamamos a sua função antiga de salvar no banco (finalizar_cadastro)
         return await finalizar_cadastro(update, context)
 
     elif data == "resumo_cancelar":
@@ -654,13 +607,12 @@ async def processar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -
                 ],
                 [
                     InlineKeyboardButton("Especialidade", callback_data="corrigir_cbo"),
-                    InlineKeyboardButton("Procedimento", callback_data="corrigir_procedimento"),
+                    InlineKeyboardButton("Tipo de Atendimento", callback_data="corrigir_procedimento"),
                 ],
                 [InlineKeyboardButton("⬅️ Voltar ao Resumo", callback_data="resumo_voltar")],
             ]
         )
 
-        # O parse_mode="HTML" garante que o negrito funcione
         await query.edit_message_text("✏️ <b>O que você deseja corrigir?</b>", reply_markup=teclado, parse_mode="HTML")
         return ETAPA_RESUMO
 
@@ -674,7 +626,7 @@ async def iniciar_correcao(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     query = update.callback_query
     await query.answer()
 
-    campo = query.data.replace("corrigir_", "")  # Ex: sus, regulacao, nome, etc.
+    campo = query.data.replace("corrigir_", "")
     context.user_data["_editando_campo"] = campo
 
     mensagens = {
@@ -683,12 +635,11 @@ async def iniciar_correcao(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         "nome": "Digite o novo <b>Nome</b> do paciente:",
         "nascimento": "Digite a nova <b>Data de Nascimento</b> (DD/MM/AAAA):",
         "cbo": "Digite a nova <b>Especialidade</b>:",
-        "procedimento": "Digite o novo <b>Procedimento</b>:",
+        "procedimento": "Digite o novo <b>Tipo de Atendimento</b> (CONSULTA ou EXAME):",
     }
 
     await query.edit_message_text(mensagens.get(campo, "Digite o novo valor:"), parse_mode="HTML")
 
-    # Retorna um estado para aguardar a digitação do novo valor
     return ETAPA_CORRIGINDO
 
 
@@ -696,7 +647,6 @@ async def receber_correcao(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     campo = context.user_data.get("_editando_campo")
     novo_valor = update.message.text.strip()
 
-    # Tratamentos específicos
     if campo == "sus":
         novo_valor = re.sub(r"\D", "", novo_valor)
     elif campo == "nascimento":
@@ -708,10 +658,16 @@ async def receber_correcao(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         except ValueError:
             await update.message.reply_text("⚠️ Data inválida. Digite no formato DD/MM/AAAA:")
             return ETAPA_CORRIGINDO
-    elif campo in ["cbo", "procedimento", "nome"]:
+    elif campo == "procedimento":
+        novo_valor = novo_valor.upper()
+        if novo_valor not in ["CONSULTA", "EXAME"]:
+            await update.message.reply_text(
+                "⚠️ Tipo inválido. Digite <b>CONSULTA</b> ou <b>EXAME</b>:", parse_mode="HTML"
+            )
+            return ETAPA_CORRIGINDO
+    elif campo in ["cbo", "nome"]:
         novo_valor = novo_valor.upper()
 
-    # Salva o novo valor
     chaves = {
         "sus": "sus",
         "regulacao": "numero_regulacao",
@@ -722,9 +678,6 @@ async def receber_correcao(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     }
 
     context.user_data[chaves.get(campo, campo)] = novo_valor
-
-    # Limpa a flag de edição
     context.user_data.pop("_editando_campo", None)
 
-    # Volta para a tela de resumo com os dados atualizados
     return await mostrar_resumo(update, context)
