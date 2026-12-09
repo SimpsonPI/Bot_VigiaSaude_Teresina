@@ -899,24 +899,27 @@ conv_cadastro = ConversationHandler(
     states={
         ETAPA_ESCOLHER_SUS: [CallbackQueryHandler(callback_escolher_sus, pattern="^(usar_sus_.*|novo_sus|cancelar)$")],
         ETAPA_SUS: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_sus)],
-        ETAPA_CONFIRMAR_REUSO: [
-            CallbackQueryHandler(callback_reuso_dados, pattern="^reuso_(sim|nao)$"),
-        ],
+        ETAPA_CONFIRMAR_REUSO: [CallbackQueryHandler(callback_reuso_dados, pattern="^reuso_(sim|nao)$")],
         ETAPA_NOME: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_nome)],
         ETAPA_NASCIMENTO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_nascimento)],
         ETAPA_REGULACAO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_regulacao)],
         ETAPA_CBO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_cbo)],
-        # 🛑 AQUI: O bot vai aceitar APENAS o clique dos botões
-        ETAPA_PROCEDIMENTO: [CallbackQueryHandler(receber_procedimento, pattern="^tipo_")],
+        # 🛑 ESTA É A CORREÇÃO DEFINITIVA: Aceita o clique E o texto ao mesmo tempo
+        ETAPA_PROCEDIMENTO: [
+            CallbackQueryHandler(receber_procedimento, pattern="^tipo_"),
+            MessageHandler(filters.TEXT & ~filters.COMMAND, receber_procedimento),
+        ],
         ETAPA_RESUMO: [
             CallbackQueryHandler(processar_resumo, pattern="^resumo_"),
             CallbackQueryHandler(iniciar_correcao, pattern="^corrigir_"),
+            # Como o fluxo pode vir de botão ou texto, adicionamos o handler de texto para garantir
+            MessageHandler(filters.TEXT & ~filters.COMMAND, processar_resumo),
         ],
         ETAPA_CORRIGINDO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_correcao)],
         ETAPA_LGPD: [CallbackQueryHandler(finalizar_cadastro, pattern="^(aceitar_lgpd|cancelar_cadastro)$")],
     },
     fallbacks=[CommandHandler("cancelar", cancelar_operacao)],
-    per_message=True,  # <-- 🛑 A MÁGICA ESTÁ AQUI! Mude de False para True
+    per_message=False,  # Mantendo false, mas com suporte a botões nos states
 )
 
 conv_corrigir = ConversationHandler(

@@ -385,6 +385,10 @@ async def iniciar_verificar_especifico(update: Update, context: ContextTypes.DEF
 
 
 async def processar_verificar_especifico(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    # 🛑 TRAVA CONTRA DUPLO CLIQUE
+    if context.user_data.get("_consultando_agora"):
+        return ConversationHandler.END
+    context.user_data["_consultando_agora"] = True
     """Processa o clique/digitação da consulta específica."""
     try:
         user_id = update.effective_user.id
@@ -394,6 +398,7 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
 
         ativo, info = verificar_plano_ativo(user_id)
         if not ativo:
+            context.user_data["_consultando_agora"] = False
             await enviar_alerta_plano_expirado(update, context)
             return ConversationHandler.END
 
@@ -408,6 +413,7 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
             msg_alvo = update.message
         else:
             context.user_data.pop("_em_fluxo_admin", None)
+            context.user_data["_consultando_agora"] = False
             return ConversationHandler.END
 
         # 🆕 LIMITE DIÁRIO + INTERVALO
@@ -431,6 +437,7 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
                     parse_mode="HTML",
                 )
             context.user_data.pop("_em_fluxo_admin", None)
+            context.user_data["_consultando_agora"] = False
             return ConversationHandler.END
 
         # Marca como usada
@@ -441,21 +448,19 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
         await msg_alvo.reply_text(msg_carregando, parse_mode="HTML")
 
         # Dispara verificação em BACKGROUND (não bloqueia o bot)
-        asyncio.create_task(_verificar_especifico_bg(num_reg, user_id, msg_alvo, restantes))
+        asyncio.create_task(_verificar_especifico_bg(num_reg, user_id, msg_alvo, restantes, context))
 
-        return ConversationHandler.END
-
+        # 🛑 NÃO desligamos a trava aqui. Ela será desligada quando o background terminar.
         return ConversationHandler.END
 
     except Exception as e:
         logger.error(f"Erro em processar_verificar_especifico: {e}")
-
-        # --- ADICIONE ESTAS 2 LINHAS AQUI ---
         import traceback
 
         print(f"❌ ERRO NA CONSULTA: {e}", flush=True)
         traceback.print_exc()
-        # -------------------------------------
+
+        context.user_data["_consultando_agora"] = False  # 🛑 Desliga a trava no erro
 
         try:
             alvo = update.effective_message
@@ -469,7 +474,7 @@ async def processar_verificar_especifico(update: Update, context: ContextTypes.D
     return ConversationHandler.END
 
 
-async def _verificar_especifico_bg(num_reg, user_id, msg_alvo, restantes):
+async def _verificar_especifico_bg(num_reg, user_id, msg_alvo, restantes, context):
     """Roda a consulta FMS em background e envia o resultado quando chegar."""
     try:
         try:
@@ -505,8 +510,11 @@ async def _verificar_especifico_bg(num_reg, user_id, msg_alvo, restantes):
         # Contador final
         restantes_agora = max(0, restantes - 1)
         await msg_alvo.reply_text(
-            f"<i>📊 Verificações específicas restantes hoje: <b>0/0</b></i>",
+            f"<i>📊 Verificações específicas restantes hoje: <b>{restantes_agora}</b></i>",
             parse_mode="HTML",
         )
     except Exception as e:
         logger.error(f"Erro em _verificar_especifico_bg: {e}")
+    finally:
+        # 🛑 Desliga a trava de consulta, independentemente de ter dado certo ou errado
+        context.user_data["_consultando_agora"] = False
