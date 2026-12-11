@@ -38,8 +38,9 @@ def _teclado_principal() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton("➕ Criar Enquete", callback_data="criar_enquete"),  # <-- NOVO BOTÃO AQUI
             ],
-            [InlineKeyboardButton("❌ Fechar Painel", callback_data="painel_fechar")],
             [InlineKeyboardButton("🚧 Alerta de Manutenção", callback_data="admin_manutencao")],
+            [InlineKeyboardButton("✅ Sistema Restabelecido", callback_data="admin_restabelecido")],
+            [InlineKeyboardButton("❌ Fechar Painel", callback_data="painel_fechar")],
         ]
     )
 
@@ -176,15 +177,13 @@ async def callback_painel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "admin_manutencao":
         # 1. Busca todos os usuários únicos cadastrados
         try:
-            # Busca na tabela de regulações para pegar todos os chat_ids únicos
             res = supabase.table("VigiaSaude_Teresina").select("chat_id").execute()
-            # Usa um set (conjunto) para remover IDs duplicados
             usuarios_unicos = list({str(r["chat_id"]) for r in res.data if r.get("chat_id")})
         except Exception as e:
             await query.answer("Erro ao buscar usuários.", show_alert=True)
             return
 
-            # 2. Define a mensagem
+        # 2. Define a mensagem de manutenção
         texto_manutencao = (
             "🛠️ <b>Aviso de Manutenção</b>\n\n"
             "Olá! Estamos passando por uma rápida manutenção para melhorar o nosso sistema.\n\n"
@@ -192,21 +191,51 @@ async def callback_painel(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Após a manutenção, acesse os <b>três pontinhos</b> e clique em <b>Limpar Histórico</b> (em inglês: <i>Clear History</i>), e em seguida clique em <b>/start</b> (Iniciar)."
         )
 
-        # 3. Envia para todos com um pequeno intervalo (para não ser bloqueado)
+        # 3. Envia para todos
         sucesso = 0
-        await query.edit_message_text(f"⏳ Enviando alerta para {len(usuarios_unicos)} usuários...")
+        await query.edit_message_text(f"⏳ Enviando alerta de manutenção para {len(usuarios_unicos)} usuários...")
 
         for uid in usuarios_unicos:
             try:
-                # 👇 TROQUE 'mensagem' POR 'texto_manutencao' AQUI
                 await context.bot.send_message(chat_id=uid, text=texto_manutencao, parse_mode="HTML")
                 sucesso += 1
-                await asyncio.sleep(0.05)  # Pausa de 50ms entre envios
+                await asyncio.sleep(0.05)
             except Exception:
-                pass  # Ignora se o usuário tiver bloqueado o bot
+                pass
 
-        # 4. Avisa o admin que terminou
-        await query.edit_message_text(f"✅ Alerta enviado com sucesso para {sucesso} usuários.")
+        await query.edit_message_text(f"✅ Alerta de manutenção enviado para {sucesso} usuários.")
+        return
+
+    if data == "admin_restabelecido":  # <-- NOVO BLOCO AQUI
+        # 1. Busca todos os usuários únicos
+        try:
+            res = supabase.table("VigiaSaude_Teresina").select("chat_id").execute()
+            usuarios_unicos = list({str(r["chat_id"]) for r in res.data if r.get("chat_id")})
+        except Exception as e:
+            await query.answer("Erro ao buscar usuários.", show_alert=True)
+            return
+
+        # 2. Define a mensagem de restabelecimento
+        texto_restabelecido = (
+            "✅ <b>Sistema Restabelecido!</b>\n\n"
+            "Olá! A manutenção foi concluída com sucesso. "
+            "O VigiaSaúde já está de volta e funcionando perfeitamente para você.\n\n"
+            "Para recomeçar, clique em <b>/start</b> (Iniciar) e boa sorte com a sua regulação!"
+        )
+
+        # 3. Envia para todos
+        sucesso = 0
+        await query.edit_message_text(f"⏳ Enviando aviso de restabelecimento para {len(usuarios_unicos)} usuários...")
+
+        for uid in usuarios_unicos:
+            try:
+                await context.bot.send_message(chat_id=uid, text=texto_restabelecido, parse_mode="HTML")
+                sucesso += 1
+                await asyncio.sleep(0.05)
+            except Exception:
+                pass
+
+        await query.edit_message_text(f"✅ Aviso de restabelecimento enviado para {sucesso} usuários.")
         return
 
     if data == "painel_inicio":
@@ -215,12 +244,12 @@ async def callback_painel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         await query.edit_message_text(texto, parse_mode="HTML", reply_markup=_teclado_principal())
         return
+
     if data == "painel_comunicacao":
         texto = "📢 <b>Comunicação em Massa</b>\n\nEscolha o tipo de conteúdo que deseja enviar para todos os usuários:"
         await query.edit_message_text(texto, parse_mode="HTML", reply_markup=_teclado_comunicacao())
         return
 
-    # Seu dicionário mapeamento continua aqui em baixo...
     mapeamento = {
         "painel_relatorios": _texto_relatorios,
         "painel_seguranca": _texto_seguranca,

@@ -219,3 +219,49 @@ async def verificar_alertas_consulta(context):
 
     except Exception as e:
         logger.error(f"Erro na rotina de alertas de consulta: {e}")
+
+
+import asyncio
+from datetime import datetime
+
+
+async def enviar_resumo_diario(context):
+    """
+    Roda diariamente, verifica quem mudou de status e usa a IA para escrever uma mensagem.
+    """
+    from database import supabase
+    from admin_ia_controller import chamar_groq
+
+    logger.info("🤖 Iniciando geração de resumo diário com IA...")
+
+    try:
+        # Busca usuários que tiveram mudança recente (simplificado: pega todos)
+        res = supabase.table("VigiaSaude_Teresina").select("*").execute()
+        usuarios = res.data or []
+    except Exception as e:
+        logger.error(f"Erro ao buscar usuários: {e}")
+        return
+
+    for user in usuarios:
+        chat_id = user.get("chat_id")
+        nome = user.get("nome_paciente", "Paciente")
+        status = user.get("status_anterior_cidadao", "Em fila")
+
+        if not chat_id:
+            continue
+
+        prompt = (
+            f"Escreva uma mensagem de bom dia acolhedora para {nome}. "
+            f"Informe que a regulação dele está com o status '{status}'. "
+            "Use no máximo 1 parágrafo. Seja breve e amigável."
+        )
+
+        try:
+            texto_ia = await chamar_groq(
+                system_prompt="Você é um assistente de saúde acolhedor e objetivo.", user_message=prompt
+            )
+
+            await context.bot.send_message(chat_id=chat_id, text=f"🌅 <b>Bom dia!</b>\n\n{texto_ia}", parse_mode="HTML")
+            await asyncio.sleep(0.1)
+        except Exception as e:
+            logger.error(f"Erro ao enviar resumo para {chat_id}: {e}")

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 ADMIN_ID = int(os.getenv("ADMIN_ID") or os.getenv("ADMIN_CHAT_ID") or "0")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-print(f"DEBUG GROQ: A chave carregada é '{GROQ_API_KEY}'")
+# print(f"DEBUG GROQ: A chave carregada é '{GROQ_API_KEY}'")
 NOME_ADMIN = os.getenv("NOME_ADMIN", "Sr. Lincoln")
 
 logger = logging.getLogger(__name__)
@@ -226,6 +226,9 @@ async def chamar_groq(system_prompt: str, user_message: str) -> str:
 
 
 async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    print(
+        f"🔥 DEBUG: MENSAGEM RECEBIDA PELA IA! Texto: {update.message.text if update.message else 'Nenhum'}", flush=True
+    )
     user_id = update.effective_user.id
     nome_usuario = NOME_ADMIN if user_id == 5242040324 else "Usuário de Teste" if user_id == 5444152614 else "Usuário"
     # 🛑 BLOQUEIO: Se o usuário estiver no meio de um cadastro, a IA ignora a mensagem.

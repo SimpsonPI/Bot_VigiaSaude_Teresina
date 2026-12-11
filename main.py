@@ -17,7 +17,6 @@ load_dotenv()
 
 persistence = PicklePersistence(filepath="bot_persistencia.pickle")
 # Só DEPOIS os outros imports
-from handler_broadcast import conv_broadcast
 from admin_panel import comando_painel, callback_painel
 from handler_meus_cadastros import comando_meus_cadastros
 from handler_meus_cadastros import comando_meus_cadastros, callback_verificar_regulacao
@@ -43,6 +42,8 @@ import json
 import asyncio
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
+import datetime
+from datetime import time, timezone
 
 from telegram import BotCommand, BotCommandScopeAllPrivateChats, Update
 from telegram.ext import (
@@ -165,10 +166,9 @@ async def post_init(app):
             BotCommand("recursos", "✨ Conhecer os recursos"),
             BotCommand("suporte", "💬 Central de atendimento"),
             BotCommand("privacidade", "🔒 Política de privacidade"),
-            BotCommand("admin", "⚙️ Painel de Controle Admin"),  # <-- AQUI O COMANDO
+            BotCommand("admin", "⚙️ Painel de Controle Admin"),
         ]
 
-        # Substitua pelo seu ID
         SEU_ID = 5242040324
         await app.bot.set_my_commands(comandos_admin, scope=BotCommandScopeChat(chat_id=SEU_ID))
         logger.info("✅ Menu do Telegram atualizado para o Admin.")
@@ -201,11 +201,6 @@ async def post_init(app):
         # 3. Verifica enquetes expiradas a cada 1 minuto
         from handler_enquete_local import verificar_enquetes_expiradas
 
-        # job_queue.run_repeating(
-        # verificar_enquetes_expiradas,
-        # interval=60,
-        # first=30,
-        # )
         logger.info("✅ Tarefas agendadas: enquetes expiradas (60s)")
 
 
@@ -214,6 +209,7 @@ def main():
     if not token:
         raise ValueError("O TELEGRAM_BOT_TOKEN precisa estar configurado nas variáveis de ambiente.")
 
+    # 🔥 AQUI ESTAVA O ERRO: O request estava indentado dentro do if
     request = HTTPXRequest(
         connection_pool_size=8,
         connect_timeout=30.0,
@@ -222,15 +218,7 @@ def main():
         pool_timeout=30.0,
     )
 
-    app = (
-        ApplicationBuilder()
-        .token(token)
-        .request(request)
-        .get_updates_request(request)
-        .persistence(persistence)  # <-- ADICIONE ESTA LINHA
-        .post_init(post_init)
-        .build()
-    )
+    app = ApplicationBuilder().token(token).request(request).build()
 
     # ═══ MIDDLEWARE DE AUTORIZAÇÃO ═══
     async def verificar_acesso(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -287,21 +275,13 @@ def main():
 
     # ConversationHandlers
     app.add_handler(conv_cadastro)
-    #     app.add_handler(conv_consulta_especifica)
-    # app.add_handler(conv_corrigir)
     app.add_handler(conv_excluir)
     app.add_handler(conv_envio_midia)
     app.add_handler(conv_criar_enquete)
-    app.add_handler(conv_broadcast)
 
     # Comandos públicos
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("iniciar", start))
-    # app.add_handler(CommandHandler("menu", start))
-    # app.add_handler(CommandHandler("cadastrar_nova", iniciar_cadastro_manual))
-    # app.add_handler(CommandHandler("verificar_todos", comando_verificar_todas))
-    # app.add_handler(CommandHandler("verificar_especifico", iniciar_verificar_especifico))
-    # app.add_handler(CommandHandler("corrigir", iniciar_corrigir))
     app.add_handler(CommandHandler("excluir", iniciar_excluir))
     app.add_handler(CommandHandler("privacidade", comando_privacidade))
     app.add_handler(CommandHandler("suporte", menu_suporte))
@@ -314,6 +294,7 @@ def main():
     app.add_handler(CommandHandler("admin", comando_painel))
     app.add_handler(CommandHandler("menu_admin", comando_painel))
     app.add_handler(CallbackQueryHandler(callback_painel, pattern="^(painel_|admin_manutencao)"))
+    app.add_handler(CallbackQueryHandler(callback_painel, pattern="^(painel_|admin_manutencao|admin_restabelecido)"))
     app.add_handler(CallbackQueryHandler(selecionar_regulacao_callback, pattern="^cancelar_corr$"))
     app.add_handler(CallbackQueryHandler(selecionar_regulacao_callback, pattern="^finalizar_corr$"))
     app.add_handler(CommandHandler("estatisticas", comando_estatisticas))
@@ -328,12 +309,11 @@ def main():
     app.add_handler(CommandHandler("listar_enquetes", comando_listar_enquetes))
     app.add_handler(CommandHandler("encerrar", comando_encerrar))
     app.add_handler(CommandHandler("apagar_enquete", comando_apagar_enquete))
-    # app.add_handler(CommandHandler("autorizar", comando_autorizar))
-    # app.add_handler(CommandHandler("desautorizar", comando_desautorizar))
     app.add_handler(CommandHandler("listar_autorizados", comando_listar_autorizados))
     app.add_handler(CommandHandler("admin_metricas", comando_admin_metricas))
-    # Handler IA do admin
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & ~filters.UpdateType.MESSAGE, executar_acao_admin))
+
+    # Handler IA do admin (Filtro corrigido sem o ~filters.UpdateType.MESSAGE)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, executar_acao_admin))
 
     app.add_handler(CallbackQueryHandler(start, pattern="^iniciar$"))
 
@@ -361,13 +341,14 @@ def main():
     app.add_handler(CallbackQueryHandler(voto_ja_registrado, pattern="^voto_ja_registrado$"))
     app.add_handler(CallbackQueryHandler(callback_resultado, pattern="^enq_(encerrar|reabrir|apagar|atualizar)_\\d+$"))
     app.add_handler(CallbackQueryHandler(comando_admin_metricas, pattern="^admin_metricas$"))
+
     conv_broadcast_cidadao = ConversationHandler(
         entry_points=[CallbackQueryHandler(iniciar_broadcast, pattern="^bc_(texto|foto|video)$")],
         states={RECEBER_CONTEUDO: [MessageHandler(filters.TEXT | filters.PHOTO | filters.VIDEO, receber_e_disparar)]},
         fallbacks=[CommandHandler("cancelar", cancelar_broadcast)],
     )
     app.add_handler(conv_broadcast_cidadao)
-    # 📌 Rota para os botões do teclado inline (InlineKeyboard)
+
     # ─── Servidor HTTP auxiliar ───
     PORT = int(os.getenv("PORT") or 8080)
 
