@@ -36,31 +36,31 @@ TECLADO_CANCELAR = InlineKeyboardMarkup(
 
 
 async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    from config import is_admin
-
     user_id = update.effective_user.id
-    admin_user = is_admin(user_id)
 
+    # Limpa os dados de cadastros anteriores
+    context.user_data.pop("sus", None)
+    context.user_data.pop("nome", None)
+    context.user_data.pop("nascimento", None)
+    context.user_data.pop("numero_regulacao", None)
+    context.user_data.pop("cbo", None)
+    context.user_data.pop("procedimento", None)
+
+    # Avisa a IA para ficar quieta durante o cadastro
+    context.user_data["_em_fluxo_admin"] = "cadastro"
+
+    # Conta quantas regulações o usuário já tem (de forma segura)
+    cadastros_feitos = 0
     try:
-        res_hist = (
-            supabase.table("VigiaSaude_Teresina_autorizados")
-            .select("cadastros_realizados")
-            .eq("chat_id", user_id)
-            .execute()
+        res_count = (
+            supabase.table("VigiaSaude_Teresina").select("id", count="exact").eq("chat_id", str(user_id)).execute()
         )
-        cadastros_feitos = res_hist.data[0].get("cadastros_realizados", 0) if res_hist.data else 0
+        cadastros_feitos = res_count.count if res_count.count is not None else 0
     except Exception as e:
-        logger.error(f"Erro ao buscar histórico: {e}")
-        cadastros_feitos = 0
+        logger.error(f"Erro ao contar cadastros: {e}")
 
-    try:
-        res_ativos = supabase.table("VigiaSaude_Teresina").select("id", count="exact").eq("chat_id", user_id).execute()
-        total_regs = res_ativos.count if hasattr(res_ativos, "count") else len(res_ativos.data or [])
-    except Exception as e:
-        logger.error(f"Erro ao buscar ativos: {e}")
-        total_regs = 0
-
-    if not admin_user:
+    # Bloqueio de limite
+    if user_id != 5242040324:  # Seu ID de admin, que não tem limite
         if cadastros_feitos >= 3:
             await update.message.reply_text(
                 "🚫 <b>Limite Gratuito Atingido</b>\n\n"
@@ -71,20 +71,20 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
             )
             return ConversationHandler.END
 
-        if total_regs >= 3:
-            await update.message.reply_text(
-                f"📌 <b>Limite de regulações atingido</b>\n\n"
-                f"Você já cadastrou <b>{total_regs}/3</b> regulações — "
-                "esse é o máximo permitido pelo sistema.\n\n"
-                "💡 <b>Como cadastrar novas regulações?</b>\n"
-                "Você pode <b>excluir</b> regulações antigas que já foram finalizadas "
-                "e liberar espaço. Use o comando:\n\n"
-                "<code>/excluir</code>\n\n"
-                "Assim que excluir uma, poderá cadastrar novas normalmente. 😊",
-                parse_mode="HTML",
-            )
-            return ConversationHandler.END
+    # Inicia o cadastro manual (pergunta o SUS)
+    await update.message.reply_text(
+        "📝 <b>Iniciando cadastro de nova regulação.</b>\n\n"
+        f"Você tem <b>{cadastros_feitos}/3</b> regulações cadastradas.\n\n"
+        "Por favor, digite o <b>número do Cartão SUS</b> do paciente (15 dígitos):",
+        parse_mode="HTML",
+        reply_markup=TECLADO_CANCELAR,
+    )
+    return ETAPA_SUS
 
+    # (Se você tinha um bloco para mostrar a lista de SUS salvos, ele viria aqui)
+    # Exemplo: return await mostrar_lista_sus(update, context, sus_lista)
+
+    # Limpa os dados de cadastros anteriores para começar do zero
     context.user_data.pop("sus", None)
     context.user_data.pop("nome", None)
     context.user_data.pop("nascimento", None)
@@ -92,6 +92,7 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
     context.user_data.pop("cbo", None)
     context.user_data.pop("procedimento", None)
 
+    # Avisa a IA para ficar quieta durante o cadastro
     context.user_data["_em_fluxo_admin"] = "cadastro"
 
     try:
@@ -117,12 +118,16 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
     if not sus_lista:
         await update.message.reply_text(
             "📝 <b>Iniciando cadastro de nova regulação.</b>\n\n"
-            f"Você tem <b>{total_regs}/3</b> regulações cadastradas.\n\n"
+            f"Você tem <b>{cadastros_feitos}/3</b> regulações cadastradas.\n\n"
             "Por favor, digite o <b>número do Cartão SUS</b> do paciente (15 dígitos):",
             parse_mode="HTML",
             reply_markup=TECLADO_CANCELAR,
         )
         return ETAPA_SUS
+
+    # Se o usuário já tiver SUS salvos, mostra a lista para ele escolher
+    # (Se você tinha essa lógica no código, ela deve entrar aqui)
+    # Exemplo: return await mostrar_sus_salvos(update, context, sus_lista)
 
     if len(sus_lista) == 1:
         num, dados = sus_lista[0]
@@ -136,7 +141,7 @@ async def iniciar_cadastro_manual(update: Update, context: ContextTypes.DEFAULT_
         )
         await update.message.reply_text(
             "📝 <b>Iniciando cadastro de nova regulação.</b>\n\n"
-            f"Você tem <b>{total_regs}/3</b> regulações cadastradas.\n\n"
+            f"Você tem <b>{cadastros_feitos}/3</b> regulações cadastradas.\n\n"
             f"💳 Detectei um Cartão do SUS cadastrado:\n"
             f"<code>{num}</code> · {nome}\n\n"
             "Deseja usar o mesmo número de Cartão do SUS?",
@@ -234,22 +239,21 @@ async def callback_escolher_sus(update: Update, context: ContextTypes.DEFAULT_TY
 
 
 async def receber_sus(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    if await verificar_se_e_menu_e_executar(update, context):
-        return ConversationHandler.END
-    import re as _re
+    texto = update.message.text.strip()
 
-    chat_id = update.effective_chat.id
-    texto_bruto = update.message.text.strip()
-
-    numero_sus = _re.sub(r"\D", "", texto_bruto)
-
-    if not numero_sus:
+    # 🛑 VALIDAÇÃO: O SUS precisa ter 15 dígitos numéricos
+    if not texto.isdigit() or len(texto) != 15:
         await update.message.reply_text(
-            "⚠️ Não consegui identificar nenhum dígito.\n\nDigite o número do Cartão SUS (apenas números):"
+            "⚠️ <b>Número do SUS inválido!</b>\n\n"
+            "O Cartão SUS deve ter exatamente <b>15 dígitos numéricos</b> (apenas números, sem pontos ou traços).\n\n"
+            "Por favor, digite novamente:",
+            parse_mode="HTML",
         )
-        return ETAPA_SUS
+        return ETAPA_SUS  # Mantém o usuário nesta etapa para ele tentar de novo
 
-    context.user_data["sus"] = numero_sus
+    # Se passou na validação, continua o fluxo
+    context.user_data["sus"] = texto
+    # ... (o resto do seu código que já existe)
 
     try:
         resposta = supabase.table("VigiaSaude_Teresina").select("*").eq("numero_sus", numero_sus).execute()
@@ -473,6 +477,10 @@ async def receber_procedimento(update: Update, context: ContextTypes.DEFAULT_TYP
 
 @safe_callback
 async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    print(
+        f"🔥 DEBUG: BOTÃO CONFIRMAR CLICADO! Dados: {update.callback_query.data if update.callback_query else 'Nenhum'}",
+        flush=True,
+    )
     query = update.callback_query
     await query.answer()
 
@@ -504,45 +512,72 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "procedimento": dados.get("procedimento"),
     }
 
-    sucesso = await salvar_regulacao(dados_salvar)
+    try:
+        # ✅ SALVA NO BANCO
+        sucesso = await salvar_regulacao(dados_salvar)
 
-    if sucesso:
-        try:
-            res_atual = (
-                supabase.table("VigiaSaude_Teresina_autorizados")
-                .select("cadastros_realizados")
-                .eq("chat_id", user_id)
-                .execute()
+        if sucesso:
+            # Conta quantos cadastros o usuário tem para ver se é o primeiro
+            is_primeiro = False
+            try:
+                res_count = (
+                    supabase.table("VigiaSaude_Teresina")
+                    .select("id", count="exact")
+                    .eq("chat_id", str(user_id))
+                    .execute()
+                )
+                if res_count.count == 1:  # Se acabou de salvar, o count será 1
+                    is_primeiro = True
+            except Exception:
+                pass
+
+            # Se for o primeiro, envia boas-vindas
+            if is_primeiro:
+                mensagem_boas_vindas = (
+                    "👋 <b>Olá! Seja bem-vindo(a) ao VigiaSaúde Teresina!</b>\n\n"
+                    "Eu sou o seu assistente e estou aqui para acabar com a ansiedade de esperar por uma consulta ou exame no SUS. "
+                    "Eu monitoro a sua regulação e te envio um alerta aqui no Telegram sempre que o status mudar no portal oficial.\n\n"
+                    "🚀 <b>O que você pode fazer por aqui:</b>\n"
+                    "• <b>/cadastrar_nova</b> — Cadastre uma nova regulação.\n"
+                    "• <b>/meus_cadastros</b> — Veja e consulte suas regulações salvas.\n"
+                    "• <b>/recursos</b> — Dúvidas sobre como usar o bot.\n"
+                    "• <b>/suporte</b> — Fale com a nossa equipe.\n\n"
+                    "ℹ️ <i>Lembre-se: o VigiaSaúde é um serviço independente e não possui vínculo oficial com a FMS ou a Prefeitura.</i>"
+                )
+                await context.bot.send_message(chat_id=chat_id, text=mensagem_boas_vindas, parse_mode="HTML")
+
+            # Mensagem de sucesso padrão
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="✅ <b>Cadastro realizado com sucesso!</b>\n\nSua regulação foi adicionada ao monitoramento.",
+                parse_mode="HTML",
+                reply_markup=TECLADO_MENU,
             )
-            atual = res_atual.data[0].get("cadastros_realizados", 0) if res_atual.data else 0
-            supabase.table("VigiaSaude_Teresina_autorizados").update({"cadastros_realizados": atual + 1}).eq(
-                "chat_id", user_id
-            ).execute()
-        except Exception as e:
-            print(f"Erro ao atualizar contador: {e}")
+        else:
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text="❌ <b>Erro interno ao salvar.</b> Tente novamente mais tarde.",
+                parse_mode="HTML",
+                reply_markup=TECLADO_MENU,
+            )
 
-        try:
-            await query.message.delete()
-        except Exception:
-            pass
+        # Limpa os dados da conversa
+        context.user_data.clear()
+        context.user_data.pop("_em_fluxo_admin", None)
+        return ConversationHandler.END
+
+    except Exception as e:
+        logger.error(f"Erro fatal ao finalizar cadastro: {e}")
+        import traceback
+
+        traceback.print_exc()
 
         await context.bot.send_message(
             chat_id=chat_id,
-            text="✅ <b>Regulação cadastrada com sucesso!</b>\n\nVocê receberá alertas quando houver mudanças.",
+            text="⚠️ Ocorreu um erro ao processar sua solicitação. Por favor, digite /start para recomeçar.",
             parse_mode="HTML",
-            reply_markup=TECLADO_MENU,
         )
-    else:
-        await context.bot.send_message(
-            chat_id=chat_id,
-            text="❌ <b>Erro interno ao salvar.</b> Tente novamente mais tarde.",
-            parse_mode="HTML",
-            reply_markup=TECLADO_MENU,
-        )
-
-    context.user_data.clear()
-    context.user_data.pop("_em_fluxo_admin", None)
-    return ConversationHandler.END
+        return ConversationHandler.END
 
 
 async def mostrar_resumo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:

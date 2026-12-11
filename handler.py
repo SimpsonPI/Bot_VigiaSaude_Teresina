@@ -910,9 +910,11 @@ conv_cadastro = ConversationHandler(
             MessageHandler(filters.TEXT & ~filters.COMMAND, receber_procedimento),
         ],
         ETAPA_RESUMO: [
-            CallbackQueryHandler(processar_resumo, pattern="^resumo_"),
+            CallbackQueryHandler(
+                finalizar_cadastro, pattern="^resumo_confirmar$"
+            ),  # <-- ADICIONE ESTA LINHA AQUI NO TOPO
+            CallbackQueryHandler(processar_resumo, pattern="^resumo_corrigir$"),
             CallbackQueryHandler(iniciar_correcao, pattern="^corrigir_"),
-            # Como o fluxo pode vir de botão ou texto, adicionamos o handler de texto para garantir
             MessageHandler(filters.TEXT & ~filters.COMMAND, processar_resumo),
         ],
         ETAPA_CORRIGINDO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_correcao)],
