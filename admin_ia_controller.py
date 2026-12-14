@@ -21,18 +21,20 @@ logger = logging.getLogger(__name__)
 
 ADMIN_ID = int(os.getenv("ADMIN_ID") or os.getenv("ADMIN_CHAT_ID") or "0")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-# print(f"DEBUG GROQ: A chave carregada é '{GROQ_API_KEY}'")
 NOME_ADMIN = os.getenv("NOME_ADMIN", "Sr. Lincoln")
 
-logger = logging.getLogger(__name__)
+GITHUB_BASE_URL = "https://raw.githubusercontent.com/SimpsonPI/Bot_VigiaSaude_Teresina/main/"
 
-GITHUB_BASE_URL = "https://raw.githubusercontent.com/SimpsonPI/central_alertasus_2.5/main/"
-
+# Lista de tabelas permitidas para a IA consultar
 TABELAS_PERMITIDAS = [
     "assinaturas",
     "VigiaSaude_Teresina",
     "pagamentos_pix",
     "lgpd_consentimentos",
+    "verificacoes_usuarios",
+    "chamados_suporte",
+    "enquetes",
+    "historico_cadastros",
 ]
 
 SAUDACOES = [
@@ -77,7 +79,13 @@ PALAVRAS_CHAVE = [
     "enquetes",
     "votação",
     "votos",
-    "votar",  # ← NOVAS
+    "votar",
+    "scraper",
+    "portal",
+    "fms",
+    "github",
+    "código",
+    "função",
 ]
 
 PALAVRAS_NOVIDADES = [
@@ -92,33 +100,20 @@ PALAVRAS_NOVIDADES = [
 ]
 
 
-# ═══════════════════════════════════════════════════════════
-# CONTEXTO DINÂMICO DO SISTEMA
-# ═══════════════════════════════════════════════════════════
-
-
 async def coletar_contexto_sistema() -> str:
-    """
-    Coleta um snapshot do estado atual do sistema para a IA.
-    Inclui: enquetes, usuários, assinaturas, regulações, pagamentos, data/hora.
-    """
     linhas = []
     agora = datetime.now().strftime("%d/%m/%Y %H:%M")
-
     linhas.append(f"DATA/HORA ATUAL: {agora}")
 
-    # ─── Enquetes ───
     if ENQUETES_OK:
         try:
             enquetes = listar_enquetes()
             ativas = [e for e in enquetes if e.get("ativa")]
             encerradas = [e for e in enquetes if not e.get("ativa")]
-
             linhas.append(f"\nENQUETES:")
             linhas.append(f"• Total: {len(enquetes)}")
             linhas.append(f"• Ativas: {len(ativas)}")
             linhas.append(f"• Encerradas: {len(encerradas)}")
-
             if ativas:
                 linhas.append("• Detalhes das ativas:")
                 for e in ativas[:5]:
@@ -126,7 +121,6 @@ async def coletar_contexto_sistema() -> str:
                     linhas.append(f'  - #{e["id"]}: "{e.get("pergunta", "")[:60]}" ({r["total"]} voto(s))')
             else:
                 linhas.append("• Nenhuma enquete ativa no momento.")
-
             if encerradas:
                 ult = encerradas[0]
                 linhas.append(f'• Última encerrada: #{ult["id"]} — "{ult.get("pergunta", "")[:60]}"')
@@ -134,52 +128,26 @@ async def coletar_contexto_sistema() -> str:
             logger.error(f"Erro ao coletar enquetes: {e}")
             linhas.append("ENQUETES: erro ao carregar.")
 
-    # ─── Usuários/assinaturas ───
-    try:
-        res = supabase.table("assinaturas").select("*", count="exact").execute()
-        total_users = res.count if hasattr(res, "count") and res.count is not None else len(res.data or [])
-
-        res_ativos = supabase.table("assinaturas").select("*", count="exact").eq("status", "ativo").execute()
-        total_ativos = (
-            res_ativos.count
-            if hasattr(res_ativos, "count") and res_ativos.count is not None
-            else len(res_ativos.data or [])
-        )
-
-        linhas.append(f"\nUSUÁRIOS:")
-        linhas.append(f"• Total de assinaturas: {total_users}")
-        linhas.append(f"• Assinaturas ativas: {total_ativos}")
-    except Exception as e:
-        logger.error(f"Erro ao coletar usuários: {e}")
-
-    # ─── Regulações ───
-    try:
-        res = supabase.table("VigiaSaude_Teresina").select("*", count="exact").execute()
-        total_reg = res.count if hasattr(res, "count") and res.count is not None else len(res.data or [])
-        linhas.append(f"\nREGULAÇÕES:")
-        linhas.append(f"• Total cadastradas: {total_reg}")
-    except Exception as e:
-        logger.error(f"Erro ao coletar regulações: {e}")
-
-    # ─── Pagamentos pendentes ───
-    try:
-        res = supabase.table("pagamentos_pix").select("*", count="exact").eq("status", "pending").execute()
-        total_pend = res.count if hasattr(res, "count") and res.count is not None else len(res.data or [])
-        linhas.append(f"\nPAGAMENTOS:")
-        linhas.append(f"• Pix pendentes: {total_pend}")
-    except Exception as e:
-        logger.error(f"Erro ao coletar pagamentos: {e}")
+    for tabela in ["assinaturas", "VigiaSaude_Teresina", "pagamentos_pix"]:
+        try:
+            res = supabase.table(tabela).select("*", count="exact").execute()
+            total = res.count if hasattr(res, "count") and res.count is not None else len(res.data or [])
+            linhas.append(f"\nTABELA {tabela.upper()}: {total} registro(s).")
+            if tabela == "assinaturas":
+                res_ativos = supabase.table("assinaturas").select("*", count="exact").eq("status", "ativo").execute()
+                total_ativos = (
+                    res_ativos.count
+                    if hasattr(res_ativos, "count") and res_ativos.count is not None
+                    else len(res_ativos.data or [])
+                )
+                linhas.append(f"• Ativas: {total_ativos}")
+        except Exception as e:
+            logger.error(f"Erro ao coletar {tabela}: {e}")
 
     return "\n".join(linhas)
 
 
-# ═══════════════════════════════════════════════════════════
-# HELPERS
-# ═══════════════════════════════════════════════════════════
-
-
 async def obter_conhecimento() -> str:
-    """Busca o conteúdo dos arquivos de conhecimento no GitHub."""
     conhecimento = ""
     try:
         url = f"{GITHUB_BASE_URL}conhecimento.md"
@@ -193,20 +161,13 @@ async def obter_conhecimento() -> str:
 
 
 async def chamar_groq(system_prompt: str, user_message: str) -> str:
-    """Chama a API do Groq e retorna a resposta em texto."""
     if not GROQ_API_KEY:
         return "❌ GROQ_API_KEY não configurada."
     url = "https://api.groq.com/openai/v1/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {GROQ_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
     payload = {
         "model": "openai/gpt-oss-120b",
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message},
-        ],
+        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_message}],
         "temperature": 0.2,
     }
     try:
@@ -220,28 +181,15 @@ async def chamar_groq(system_prompt: str, user_message: str) -> str:
         return f"❌ Erro na chamada à IA: {str(e)}"
 
 
-# ═══════════════════════════════════════════════════════════
-# HANDLER PRINCIPAL
-# ═══════════════════════════════════════════════════════════
-
-
 async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    print(
-        f"🔥 DEBUG: MENSAGEM RECEBIDA PELA IA! Texto: {update.message.text if update.message else 'Nenhum'}", flush=True
-    )
     user_id = update.effective_user.id
-    nome_usuario = NOME_ADMIN if user_id == 5242040324 else "Usuário de Teste" if user_id == 5444152614 else "Usuário"
-    # 🛑 BLOQUEIO: Se o usuário estiver no meio de um cadastro, a IA ignora a mensagem.
-    if context.user_data.get("_em_fluxo_admin") == "cadastro":
+    if user_id != 5242040324:
         return
-
+    print(f"🔥 CHEGOU NO HANDLER DA IA: {update.message.text}", flush=True)
     if not update.message or not update.message.text:
         return
 
-    print(
-        f"🔵 DEBUG IA ADMIN: chamada. _em_fluxo_admin={context.user_data.get('_em_fluxo_admin')}",
-        flush=True,
-    )
+    print(f"🔵 DEBUG IA ADMIN: chamada. _em_fluxo_admin={context.user_data.get('_em_fluxo_admin')}", flush=True)
 
     em_fluxo = (
         context.user_data.get("_em_fluxo_admin")
@@ -252,19 +200,12 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
         print(f"🔵 DEBUG IA ADMIN: bloqueada (em fluxo)", flush=True)
         return
 
+    user_text_lower = update.message.text.lower()
     user_message = update.message.text
 
-    user_message = update.message.text
-
-    user_message = update.message.text
-    user_text_lower = user_message.lower()
-
-    # 1. Saudação simples
     if any(saudacao in user_text_lower for saudacao in SAUDACOES):
         prompt_conversa = (
-            f"Você é o VS, assistente do {NOME_ADMIN}. "
-            f"O usuário é {nome_usuario}. "
-            "Responda de forma amigável e curta. NUNCA invente informações."
+            f"Você é o VS, assistente do {NOME_ADMIN}. Responda de forma amigável e curta. NUNCA invente informações."
         )
         resposta = await chamar_groq(prompt_conversa, user_message)
         try:
@@ -273,89 +214,87 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
             await update.message.reply_text(resposta, parse_mode=None)
         return
 
-    # 2. Novidades (últimas 24h)
-    # 2. Se for pergunta sobre "novidades", consulta banco de dados
     if any(palavra in user_text_lower for palavra in PALAVRAS_NOVIDADES):
-        try:
+        try:  # <-- O try tem que estar mais para a direita
             from datetime import timezone
 
             agora = datetime.now(timezone.utc)
             inicio = agora - timedelta(days=1)
 
-            novas_regulacoes = (
-                supabase.table("VigiaSaude_Teresina")
-                .select("*", count="exact")
-                .gte("created_at", inicio.isoformat())
-                .execute()
-                .count
-                or 0
-            )
-            novas_assinaturas = (
-                supabase.table("assinaturas")
-                .select("*", count="exact")
-                .gte("created_at", inicio.isoformat())
-                .execute()
-                .count
-                or 0
-            )
-            novos_pagamentos = (
-                supabase.table("pagamentos_pix")
-                .select("*", count="exact")
-                .gte("created_at", inicio.isoformat())
-                .execute()
-                .count
-                or 0
-            )
-            novos_chamados = (
-                supabase.table("chamados_suporte")
-                .select("*", count="exact")
-                .gte("created_at", inicio.isoformat())
-                .execute()
-                .count
-                or 0
-            )
+            total = 0
+            detalhes = []
+            # ... resto do código ...
 
-            total = novas_regulacoes + novas_assinaturas + novos_pagamentos + novos_chamados
-
-            # Monta mensagem direta (sem IA) — evita resposta seca tipo "0"
-            if total == 0:
-                resposta_final = (
-                    "🗒️ <b>Nenhuma novidade nas últimas 24h.</b>\n\n"
-                    "Tudo tranquilo por aqui! Nenhuma nova regulação, "
-                    "assinatura, pagamento ou chamado."
+            # Tenta buscar na tabela VigiaSaude_Teresina (coluna atualizado_em)
+            try:
+                qtd = (
+                    supabase.table("VigiaSaude_Teresina")
+                    .select("*", count="exact")
+                    .gte("atualizado_em", inicio.isoformat())
+                    .execute()
+                    .count
+                    or 0
                 )
+                if qtd > 0:
+                    detalhes.append(f"• 📋 {qtd} nova(s) regulação(ões)")
+                total += qtd
+            except Exception as e:
+                logger.error(f"Erro ao buscar regulações: {e}")
+
+            # Tenta buscar na tabela assinaturas (se tiver created_at)
+            try:
+                qtd = (
+                    supabase.table("assinaturas")
+                    .select("*", count="exact")
+                    .gte("created_at", inicio.isoformat())
+                    .execute()
+                    .count
+                    or 0
+                )
+                if qtd > 0:
+                    detalhes.append(f"• 👥 {qtd} nova(s) assinatura(s)")
+                total += qtd
+            except Exception as e:
+                logger.error(f"Erro ao buscar assinaturas: {e}")
+
+            # Tenta buscar pagamentos pendentes (se tiver created_at)
+            try:
+                qtd = (
+                    supabase.table("pagamentos_pix")
+                    .select("*", count="exact")
+                    .gte("created_at", inicio.isoformat())
+                    .execute()
+                    .count
+                    or 0
+                )
+                if qtd > 0:
+                    detalhes.append(f"• 💳 {qtd} novo(s) pagamento(s)")
+                total += qtd
+            except Exception as e:
+                logger.error(f"Erro ao buscar pagamentos: {e}")
+
+            if total == 0:
+                resposta_final = "🗒️ <b>Nenhuma novidade registrada nas últimas 24h.</b>"
             else:
-                linhas = [f"📬 <b>Novidades das últimas 24h:</b>\n"]
-                if novas_regulacoes > 0:
-                    linhas.append(f"• 📋 <b>{novas_regulacoes}</b> nova(s) regulação(ões)")
-                if novas_assinaturas > 0:
-                    linhas.append(f"• 👥 <b>{novas_assinaturas}</b> nova(s) assinatura(s)")
-                if novos_pagamentos > 0:
-                    linhas.append(f"• 💳 <b>{novos_pagamentos}</b> novo(s) pagamento(s)")
-                if novos_chamados > 0:
-                    linhas.append(f"• 🎫 <b>{novos_chamados}</b> novo(s) chamado(s)")
-                resposta_final = "\n".join(linhas)
+                resposta_final = "📬 <b>Novidades das últimas 24h:</b>\n\n" + "\n".join(detalhes)
 
         except Exception as e:
-            logger.error(f"Erro ao buscar novidades: {e}")
+            logger.error(f"Erro geral ao buscar novidades: {e}")
             resposta_final = "❌ Não consegui buscar as novidades."
 
         try:
             await update.message.reply_text(resposta_final, parse_mode="HTML")
         except Exception:
             await update.message.reply_text(resposta_final, parse_mode=None)
-        return
+    return
 
-    # 3. Conversa genérica (sem palavras-chave) — MAS agora com contexto do sistema
     if not any(palavra in user_text_lower for palavra in PALAVRAS_CHAVE):
         contexto_sistema = await coletar_contexto_sistema()
         prompt_conversa = (
-            f"Você é o VS, assistente do {NOME_ADMIN}. "
-            f"O usuário é {nome_usuario}.\n\n"
+            f"Você é o VS, assistente EXCLUSIVO do administrador do VigiaSaúde ({NOME_ADMIN}). "
+            "Você tem acesso a todo o sistema, banco de dados Supabase, GitHub, scraper e portal FMS. "
             f"CONTEXTO ATUAL DO SISTEMA:\n{contexto_sistema}\n\n"
-            "Use essas informações para responder perguntas sobre o sistema. "
-            "Se o admin perguntar sobre enquetes, usuários, regulações, etc., use os dados acima. "
-            "Responda de forma amigável e curta. NUNCA invente informações que não estão no contexto."
+            "Responda de forma amigável, curta e técnica. NUNCA invente informações."
         )
         resposta = await chamar_groq(prompt_conversa, user_message)
         try:
@@ -364,7 +303,6 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
             await update.message.reply_text(resposta, parse_mode=None)
         return
 
-    # 4. Pedido administrativo → carrega conhecimento + contexto
     try:
         conhecimento = await obter_conhecimento()
     except Exception as e:
@@ -381,16 +319,43 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     contexto_sistema = await coletar_contexto_sistema()
 
+    # 🆕 BUSCA RÁPIDA SE A PERGUNTA FOR SOBRE "QUAL ID" OU "QUEM CADASTROU"
+    if any(palavra in user_text_lower for palavra in ["qual id", "quem cadastrou", "último", "ultima", "recente"]):
+        try:
+            res = (
+                supabase.table("VigiaSaude_Teresina")
+                .select("chat_id, nome_paciente, numero_reg, atualizado_em")
+                .order("atualizado_em", desc=True)
+                .limit(5)
+                .execute()
+            )
+            if res.data:
+                linhas = ["📋 <b>Últimos cadastros:</b>\n"]
+                for r in res.data:
+                    linhas.append(
+                        f"• <b>{r.get('nome_paciente')}</b> | ID: {r.get('numero_reg')} | Chat: {r.get('chat_id')}"
+                    )
+                await update.message.reply_text("\n".join(linhas), parse_mode="HTML")
+            else:
+                await update.message.reply_text("Nenhum cadastro encontrado no banco.")
+            return
+        except Exception as e:
+            logger.error(f"Erro na busca rápida: {e}")
+            await update.message.reply_text("❌ Erro ao buscar os últimos cadastros.")
+            return
+
     prompt_deteccao = (
         f"Você é o VS, assistente do {NOME_ADMIN}. Identifique a ação que o usuário deseja executar. "
         "Responda APENAS com um JSON válido: "
         '{"acao": "consultar" | "ler_arquivo" | "resumo", '
         '"tabela": "nome_da_tabela", '
         '"filtros": {"campo": "valor"}, '
-        '"arquivo": "nome_do_arquivo"} '
-        "Tabelas disponíveis: assinaturas, 'VigiaSaude_Teresina', pagamentos_pix, lgpd_consentimentos. "
-        "Para perguntas sobre preços de planos, use a ação 'resumo' (a informação está no conhecimento). "
-        'Se não souber, retorne {"acao": "resumo"}.'
+        '"ordem": {"campo": "data_cadastro", "desc": true}, '
+        '"limite": 10} '
+        f"Tabelas disponíveis: {', '.join(TABELAS_PERMITIDAS)}. "
+        "Use a ação 'consultar' para QUALQUER pergunta sobre dados (ex: quem cadastrou, qual id, quantos, etc). "
+        "Use 'resumo' para perguntas gerais sobre o sistema. "
+        "Se não souber, retorne {'acao': 'resumo'}."
     )
 
     resposta_ia = await chamar_groq(prompt_deteccao, user_message)
@@ -400,6 +365,8 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
         acao = data.get("acao", "resumo")
         tabela = data.get("tabela", "")
         filtros = data.get("filtros", {})
+        ordem = data.get("ordem", {})
+        limite = data.get("limite", 20)
         arquivo = data.get("arquivo", "")
 
         if tabela and tabela not in TABELAS_PERMITIDAS:
@@ -410,10 +377,20 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
         if acao == "consultar":
             try:
                 query = supabase.table(tabela).select("*")
+
+                # Aplica filtros se a IA decidiu
                 if filtros:
                     for campo, valor in filtros.items():
                         query = query.eq(campo, valor)
-                res = query.limit(20).execute()
+
+                # Aplica ordenação se a IA decidiu
+                if ordem and "campo" in ordem:
+                    query = query.order(ordem["campo"], desc=ordem.get("desc", False))
+
+                # Aplica limite
+                query = query.limit(limite)
+
+                res = query.execute()
                 dados_brutos = json.dumps(res.data, ensure_ascii=False, indent=2)
             except Exception as e:
                 logger.error(f"Erro ao consultar tabela {tabela}: {e}")
@@ -446,15 +423,15 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         prompt_formatacao = (
             f"Você é o VS, assistente do {NOME_ADMIN}. "
-            f"O usuário pediu: '{user_message}'.\n\n"
-            f"DADOS DO BANCO:\n{dados_brutos}\n\n"
+            f"O usuário perguntou: '{user_message}'.\n\n"
+            f"Eu consultei o banco de dados e obtive estes dados brutos:\n{dados_brutos}\n\n"
             f"CONTEXTO ATUAL DO SISTEMA:\n{contexto_sistema}\n\n"
             f"CONHECIMENTO DO SISTEMA:\n{conhecimento}\n\n"
-            "Responda de forma EXTREMAMENTE OBJETIVA. Apenas traga os dados solicitados. "
-            "Não explique o que é o sistema. Não adicione textos extras. "
-            "Se for uma lista, formate como lista curta. Se forem números, apenas mostre os números."
+            "Sua tarefa é ler os dados brutos e responder à pergunta do usuário de forma clara e direta. "
+            "Use o bom senso. Se os dados brutos estiverem em formato JSON, extraia as informações e apresente de forma legível. "
+            "Se os dados estiverem vazios, diga que não encontrou a informação. NUNCA invente dados."
         )
-        resposta_final = await chamar_groq(prompt_formatacao, "Formate a resposta acima.")
+        resposta_final = await chamar_groq(prompt_formatacao, "Responda a pergunta.")
 
     except json.JSONDecodeError:
         prompt_formatacao = (

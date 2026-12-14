@@ -478,7 +478,7 @@ async def receber_procedimento(update: Update, context: ContextTypes.DEFAULT_TYP
 @safe_callback
 async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     print(
-        f"🔥 DEBUG: BOTÃO CONFIRMAR CLICADO! Dados: {update.callback_query.data if update.callback_query else 'Nenhum'}",
+        # f"🔥 DEBUG: BOTÃO CONFIRMAR CLICADO! Dados: {update.callback_query.data if update.callback_query else 'Nenhum'}",
         flush=True,
     )
     query = update.callback_query
@@ -531,6 +531,32 @@ async def finalizar_cadastro(update: Update, context: ContextTypes.DEFAULT_TYPE)
             except Exception:
                 pass
 
+            # 🤖 Avisa o ADMIN sobre o novo usuário usando a IA
+            if user_id != 5242040324:  # Se não for você mesmo
+                try:
+                    from admin_ia_controller import chamar_groq
+
+                    prompt = (
+                        f"Novo usuário cadastrado no VigiaSaúde!\n"
+                        f"Nome: {dados_salvar.get('nome_paciente')}\n"
+                        f"SUS: {dados_salvar.get('numero_sus')}\n"
+                        f"Regulação: {dados_salvar.get('numero_reg')}\n"
+                        f"Data de Nascimento: {dados_salvar.get('data_nascimento')}\n\n"
+                        "Escreva uma mensagem curta de notificação para o administrador, "
+                        "dizendo que um novo usuário entrou e que os dados estão acima."
+                    )
+
+                    texto_ia = await chamar_groq(
+                        system_prompt="Você é o assistente do VigiaSaúde.", user_message=prompt
+                    )
+
+                    await context.bot.send_message(
+                        chat_id=5242040324,
+                        text=f"🔔 <b>Notificação de Novo Usuário (via IA)</b>\n\n{texto_ia}",
+                        parse_mode="HTML",
+                    )
+                except Exception as e:
+                    logger.error(f"Erro ao notificar admin sobre novo usuário: {e}")
             # Se for o primeiro, envia boas-vindas
             if is_primeiro:
                 mensagem_boas_vindas = (

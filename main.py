@@ -313,7 +313,9 @@ def main():
     app.add_handler(CommandHandler("admin_metricas", comando_admin_metricas))
 
     # Handler IA do admin (Filtro corrigido sem o ~filters.UpdateType.MESSAGE)
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, executar_acao_admin))
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND & filters.User(user_id=5242040324), executar_acao_admin)
+    )
 
     app.add_handler(CallbackQueryHandler(start, pattern="^iniciar$"))
 

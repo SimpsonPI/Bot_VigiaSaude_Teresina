@@ -532,6 +532,7 @@ def _deve_notificar(resultado_fms: dict, status_ant: str, posicao_ant: str) -> t
 
 
 async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
+    print("🔥 DEBUG: VARREDURA AUTOMATICA INICIADA!", flush=True)
     """Varredura automática: diferencia status (completo) de fila (simples).
     Só roda se passou pelo menos 12h desde a última execução (proteção contra restart)."""
     from teaser_storage import pode_enviar_teaser, registrar_envio_teaser
@@ -625,6 +626,10 @@ async def executar_varredura_automatica(context: ContextTypes.DEFAULT_TYPE):
             verificadas += 1
             status_novo = str(resultado_fms.get("situacao") or "").strip()
             posicao_nova = str(resultado_fms.get("posicao_fila") or "").strip()
+            print(
+                f"🔍 DEBUG: Regulação {num_reg} | Status Antigo: {status_ant} | Status Novo: {status_novo} | Posição Antiga: {posicao_ant} | Posição Nova: {posicao_nova}",
+                flush=True,
+            )
 
             # Na primeira leitura, cria a referência sem enviar um alerta falso.
             if not status_ant:
@@ -920,7 +925,10 @@ conv_cadastro = ConversationHandler(
         ETAPA_CORRIGINDO: [MessageHandler(filters.TEXT & ~filters.COMMAND, receber_correcao)],
         ETAPA_LGPD: [CallbackQueryHandler(finalizar_cadastro, pattern="^(aceitar_lgpd|cancelar_cadastro)$")],
     },
-    fallbacks=[CommandHandler("cancelar", cancelar_operacao)],
+    fallbacks=[
+        CommandHandler("cancelar", cancelar_operacao),
+        CallbackQueryHandler(cancelar_operacao, pattern="^cancelar_cadastro$"),
+    ],
     per_message=False,  # Mantendo false, mas com suporte a botões nos states
 )
 

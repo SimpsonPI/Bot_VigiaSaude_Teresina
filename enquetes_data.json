@@ -1,5 +1,5 @@
 {
-  "proximo_id": 11,
+  "proximo_id": 12,
   "enquetes": {
     "2": {
       "id": 2,
@@ -158,6 +158,38 @@
       "mensagens": {
         "5444152614": 814,
         "5242040324": 815
+      }
+    },
+    "11": {
+      "id": 11,
+      "pergunta": "Você já recebeu atualização de status de alguma regulação?",
+      "opcoes": [
+        "Sim;",
+        "Cadastro há pouco tempo;",
+        "Ainda não;"
+      ],
+      "criador_id": "5242040324",
+      "criada_em": "2026-12-12T21:51:05.673103+00:00",
+      "ativa": false,
+      "votos": {
+        "5444152614": {
+          "nome": "Maria Antônia",
+          "opcao_idx": 0,
+          "votado_em": "2026-12-12T21:51:57.167620+00:00"
+        },
+        "5242040324": {
+          "nome": "Lincoln Simpson",
+          "opcao_idx": 0,
+          "votado_em": "2026-12-12T22:20:25.585095+00:00"
+        }
+      },
+      "fecha_em": "2026-12-13T21:51:05.688727+00:00",
+      "mensagens": {
+        "9221294425": 4172,
+        "8629306307": 4173,
+        "5242040324": 4174,
+        "9187531651": 4175,
+        "5444152614": 4176
       }
     }
   }
