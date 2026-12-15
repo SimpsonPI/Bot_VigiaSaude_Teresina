@@ -185,7 +185,7 @@ async def executar_acao_admin(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_id = update.effective_user.id
     if user_id != 5242040324:
         return
-    print(f"🔥 CHEGOU NO HANDLER DA IA: {update.message.text}", flush=True)
+    # print(f"🔥 CHEGOU NO HANDLER DA IA: {update.message.text}", flush=True)
     if not update.message or not update.message.text:
         return
 

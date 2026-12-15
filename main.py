@@ -184,7 +184,7 @@ async def post_init(app):
         job_queue.run_repeating(
             executar_varredura_automatica,
             interval=12 * 3600,  # 12 HORAS
-            first=180,  # primeira execução 3 min após o boot
+            first=10,  # primeira execução 3 min após o boot
         )
         logger.info("✅ Tarefas agendadas: varredura regulações (12h)")
 
@@ -218,7 +218,7 @@ def main():
         pool_timeout=30.0,
     )
 
-    app = ApplicationBuilder().token(token).request(request).build()
+    app = ApplicationBuilder().token(token).request(request).post_init(post_init).build()
 
     # ═══ MIDDLEWARE DE AUTORIZAÇÃO ═══
     async def verificar_acesso(update: Update, context: ContextTypes.DEFAULT_TYPE):
