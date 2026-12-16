@@ -759,6 +759,7 @@ def _montar_msg_fila_simples(num_reg: str, resultado: dict, reg_db: dict) -> str
     cbo = escape((reg_db.get("cbo") or "Nao informado").upper())
     procedimento = escape((reg_db.get("procedimento") or "Nao informado").upper())
     posicao = escape(str(resultado.get("posicao_fila") or "Nao informada"))
+    previsao = escape(str(resultado.get("previsao_atendimento") or "Nao informada"))
     status = escape(str(resultado.get("situacao") or "Em fila"))
     return (
         "<b>ATUALIZACAO NA FILA DE ESPERA</b>\n\n"
@@ -768,6 +769,7 @@ def _montar_msg_fila_simples(num_reg: str, resultado: dict, reg_db: dict) -> str
         f"Sua posicao na fila foi atualizada!\n"
         f"<b>Posicao atual:</b> {posicao}\n"
         f"<b>Status:</b> {status}\n\n"
+        f"<b>Previsao de atendimento:</b> {previsao}\n\n"
         "<i>Voce continua na fila. Assim que houver uma mudanca de status, "
         "avisaremos com mais detalhes.</i>"
     )
