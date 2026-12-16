@@ -214,12 +214,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # 1. Define o usuÃ¡rio e o nome primeiro
     user = update.effective_user
-    nome = user.first_name or "UsuÃ¡rio"
+    nome = user.first_name or "Usuário"
 
     mensagem = (
-        f" OlÃ¡, <b>{nome}</b>! Seja bem-vindo(a) ao <b>VigiaSaude Teresina</b>.\n\n"
+        f" Olá, <b>{nome}</b>! Seja bem-vindo(a) ao <b>VigiaSaude Teresina</b>.\n\n"
         f" <b>Seu ID do Telegram:</b> <code>{user.id}</code>\n\n"
-        "Acesse as opÃ§Ãµes clicando nos botÃµes abaixo:"
+        "Acesse as opções clicando nos botões abaixo:"
     )
 
     # 2. Descobre de onde veio a mensagem
